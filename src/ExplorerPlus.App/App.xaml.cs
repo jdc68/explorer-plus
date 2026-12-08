@@ -1,5 +1,7 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using ExplorerPlus.App.Services;
 using ExplorerPlus.App.Views;
 using ExplorerPlus.Core.Integration;
@@ -51,6 +53,7 @@ public partial class App : Application
         Shell32.SetCurrentProcessExplicitAppUserModelID(JumpLists.AppId);
 
         base.OnStartup(e);
+        EventManager.RegisterClassHandler(typeof(ScrollViewer), UIElement.MouseWheelEvent, new MouseWheelEventHandler(OnShiftWheel));
 
         // Never show "There is no disk in the drive" style system dialogs while enumerating.
         Kernel32.SetErrorMode(Kernel32.SEM_FAILCRITICALERRORS | Kernel32.SEM_NOOPENFILEERRORBOX);
@@ -92,6 +95,14 @@ public partial class App : Application
         HandleCommandLine(e.Args, fromOtherInstance: false);
         JumpLists.Schedule();
         Task.Run(Background.SyncStartupEntry); // keeps the sign-in entry pointing at this copy
+    }
+
+    // Shift+wheel scrolls sideways; runs before the scroll viewer's own vertical scroll
+    private static void OnShiftWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Handled || Keyboard.Modifiers != ModifierKeys.Shift || sender is not ScrollViewer { ScrollableWidth: > 0 } sv) return;
+        sv.ScrollToHorizontalOffset(sv.HorizontalOffset - e.Delta / 120.0 * 48);
+        e.Handled = true;
     }
 
     /// <summary>Closes every window and ends the process, also when Explorer+ would otherwise stay in the background.</summary>

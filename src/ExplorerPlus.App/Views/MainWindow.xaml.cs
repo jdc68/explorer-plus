@@ -374,6 +374,11 @@ public partial class MainWindow : Window
             e.Handled = SmoothWheel(PaneOf(sender), e.Delta);
             return;
         }
+        if (Keyboard.Modifiers == ModifierKeys.Shift)
+        {
+            e.Handled = SmoothWheel(PaneOf(sender), e.Delta, sideways: true);
+            return;
+        }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         e.Handled = true;
         ViewModel.ActivatePane(PaneOf(sender).IsRight); // zoom the pane under the pointer
@@ -390,11 +395,12 @@ public partial class MainWindow : Window
         if (VirtualizingPanel.GetScrollUnit(pane.List) != unit) VirtualizingPanel.SetScrollUnit(pane.List, unit);
     }
 
-    private bool SmoothWheel(FilePane pane, int delta)
+    private bool SmoothWheel(FilePane pane, int delta, bool sideways = false)
     {
         if (ScrollViewerOf(pane.List) is not { } sv || delta == 0) return false;
+        if (sideways && sv.ScrollableWidth <= 0) return false;
         var wrap = pane.Tab?.GroupBy is null ? FindDescendant<VirtualizingWrapPanel>(pane.List) : null;
-        var horizontal = wrap is { Orientation: Orientation.Vertical };
+        var horizontal = sideways || wrap is { Orientation: Orientation.Vertical };
         double step;
         if (wrap is not null) step = horizontal ? wrap.ItemWidth : wrap.WheelStep;
         else
@@ -403,7 +409,7 @@ public partial class MainWindow : Window
             if (row <= 0) row = 32;
             var lines = SystemParameters.WheelScrollLines;
             step = pane.Tab?.ViewMode != ViewMode.Details ? Math.Max(48, row)
-                : lines < 0 ? sv.ViewportHeight
+                : lines < 0 ? (sideways ? sv.ViewportWidth : sv.ViewportHeight)
                 : lines * row;
         }
         // a touchpad sends small deltas many times a second: follow the fingers as they move
