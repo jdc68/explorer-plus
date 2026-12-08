@@ -4,11 +4,11 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 ## Status (18 Nov 2026)
 
-- **Now:** I29, index folder sizes while a folder is open.
-- **Next, in order** (the loose ends turned into steps, 8 Dec 2026, at the user's request): I30 the NETSDK1047 publish flake, I31 toggles through UI Automation, I32 live recent changes, I33 List view scrolling, I34 the unknown UI Automation listener, I35 the first menu after idle, I36 lighter rows and the working set, I37 disk usage charts for screen readers.
+- **Now:** I30, the NETSDK1047 publish flake.
+- **Next, in order** (the loose ends turned into steps, 8 Dec 2026, at the user's request): I31 toggles through UI Automation, I32 live recent changes, I33 List view scrolling, I34 the unknown UI Automation listener, I35 the first menu after idle, I36 lighter rows and the working set, I37 disk usage charts for screen readers.
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
@@ -144,9 +144,6 @@ From the 14 Nov 2026 brainstorm, in the order chosen with the user (not GitHub i
 
 I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 2026 (the user asked to tackle them one by one): bugs first, then the release flake, accessibility, the missing live updates, and the performance work last, since it is the biggest.
 
-**I29: index folder sizes follow changes while a folder is open [I4].**
-- Sizes from the index service don't update while a folder is open, because only the walk's cache raises change events. Ask the service again for the folders whose contents changed (the folder watch already knows which), or have the service report changed totals.
-
 **I30: `build.ps1`'s first publish after a plain build fails with NETSDK1047 [I7].**
 - Twice on 18 Nov 2026, despite the restore for the target runtime; running it again with the same `-Version` works. Find which project's assets file is missing the runtime and fix the restore, or retry the publish once.
 
@@ -201,6 +198,7 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
   - The scroll reset in icon views [I2].
   - Grouping by the pictures' Date column, and editing view-rule extensions in Settings [I3].
   - Smooth scrolling with a precision touchpad and with a free-spinning or high-resolution wheel [I10].
+  - Folder sizes and the status bar's total following changes deep inside an open folder, and a drive root sorted by size while files change (no jumping rows) [I29].
 - **Files and menus:**
   - Office and PDF preview handlers, and undoing a delete by hand [M2].
   - Starred items and the Starred section, New ▸ templates of each kind, and compress and extract from the menus with progress and Esc [M3].

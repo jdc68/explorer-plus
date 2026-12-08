@@ -27,6 +27,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private ShellLocation? _location;
     private CancellationTokenSource? _loadCts;
     private IDisposable? _watch;
+    private IDisposable? _sizeTracking;
     private int _viewVersion;
     private ItemViewModel[]? _sorted;
     private SortedKey? _sortedKey;
@@ -361,6 +362,8 @@ public sealed class TabViewModel : ObservableObject, IDisposable
 
         _watch?.Dispose();
         _watch = WatchFor(location);
+        _sizeTracking?.Dispose();
+        _sizeTracking = location.IsFileSystemFolder && location.FileSystemPath is { } path ? FolderSizeWatcher.Track(path) : null;
         WatchDrives();
 
         ApplyRememberedView();
@@ -742,7 +745,9 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         _sorted = sorted;
         _sortedKey = key;
 
-        Items.ReplaceAll(result);
+        // Live size updates re-sort often, and rebuilding rows that didn't move is the costly part (I29). A group
+        // header changes only through a reset, even when no row moves
+        if (groupBy is not null || !Items.SequenceEqual(result)) Items.ReplaceAll(result);
         OnPropertyChanged(nameof(ShowEmptyMessage));
         UpdateStatus();
         if (toSelect is { Count: > 0 }) SelectionRequested?.Invoke(toSelect);
@@ -1456,6 +1461,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         Tags.Changed -= OnTagsChanged;
         CutItems.Changed -= OnCutChanged;
         _watch?.Dispose();
+        _sizeTracking?.Dispose();
         _driveTimer?.Stop();
         _partner?.Dispose();
     }
