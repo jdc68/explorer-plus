@@ -13,6 +13,8 @@ public static class FolderSizeWatcher
     private static readonly Dictionary<string, long> Touched = new(StringComparer.OrdinalIgnoreCase);
     // the index service reads the change journal every half second, so it is asked a second after a change
     private static readonly long IndexLag = Stopwatch.Frequency;
+    private static readonly long ChangeLag = 2 * Stopwatch.Frequency;
+    private static readonly List<ChangeWatch> Watches = [];
     private static DispatcherTimer? _timer;
     private static bool _started;
 
@@ -95,14 +97,38 @@ public static class FolderSizeWatcher
         }
     }
 
+    // changed runs on the UI thread about two seconds after the first change that counts, and at most that often
+    public static IDisposable WatchChanges(string? scope, Func<string, bool> counts, Action changed)
+    {
+        var watch = new ChangeWatch(scope is null ? null : Path.TrimEndingDirectorySeparator(scope), counts, changed);
+        lock (Open) Watches.Add(watch);
+        return watch;
+    }
+
+    private sealed class ChangeWatch(string? scope, Func<string, bool> counts, Action changed) : IDisposable
+    {
+        public long Since; // under the Open lock; 0 while nothing waits
+
+        public bool Matches(string path) => (scope is null || RowFor(path, scope) is not null) && counts(path);
+
+        public void Fire() => changed();
+
+        public void Dispose()
+        {
+            lock (Open) Watches.Remove(this);
+        }
+    }
+
     private static void Touch(string path)
     {
         lock (Open)
         {
-            if (Open.Count == 0) return;
+            if (Open.Count == 0 && Watches.Count == 0) return;
             var now = Stopwatch.GetTimestamp();
             foreach (var folder in Open.Keys)
                 if (RowFor(path, folder) is { } row) Touched.TryAdd(row, now);
+            foreach (var watch in Watches)
+                if (watch.Since == 0 && watch.Matches(path)) watch.Since = now;
         }
     }
 
@@ -132,6 +158,7 @@ public static class FolderSizeWatcher
     private static void Flush()
     {
         var paths = new List<string>();
+        var fire = new List<ChangeWatch>();
         lock (Pending)
         {
             paths.AddRange(Pending);
@@ -143,7 +170,16 @@ public static class FolderSizeWatcher
             foreach (var (path, at) in Touched)
                 if (at <= ready) paths.Add(path);
             foreach (var path in paths) Touched.Remove(path);
+
+            var due = Stopwatch.GetTimestamp() - ChangeLag;
+            foreach (var watch in Watches)
+                if (watch.Since != 0 && watch.Since <= due)
+                {
+                    watch.Since = 0;
+                    fire.Add(watch);
+                }
         }
         if (paths.Count > 0) Changed?.Invoke(paths);
+        foreach (var watch in fire) watch.Fire();
     }
 }

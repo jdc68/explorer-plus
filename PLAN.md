@@ -4,11 +4,11 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 ## Status (18 Nov 2026)
 
-- **Now:** I32, live recent changes.
-- **Next, in order** (the loose ends turned into steps, 8 Dec 2026, at the user's request): I33 List view scrolling, I34 the unknown UI Automation listener, I35 the first menu after idle, I36 lighter rows and the working set, I37 disk usage charts for screen readers.
+- **Now:** I33, List view scrolling.
+- **Next, in order** (the loose ends turned into steps, 8 Dec 2026, at the user's request): I34 the unknown UI Automation listener, I35 the first menu after idle, I36 lighter rows and the working set, I37 disk usage charts for screen readers.
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
@@ -144,10 +144,6 @@ From the 14 Nov 2026 brainstorm, in the order chosen with the user (not GitHub i
 
 I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 2026 (the user asked to tackle them one by one): bugs first, then the release flake, accessibility, the missing live updates, and the performance work last, since it is the biggest.
 
-**I32: recent changes update while the tab is open [I17].**
-- No live updates (F5 runs it again), and no Home row (the sketch had one).
-- Decide with the user: whether to add the Home row, and how often the list may refresh itself (on change notices, debounced).
-
 **I33: List view scrolling [I10].**
 - List view takes about 50 ms a frame while scrolling, with smooth scrolling on or off. Profile it (`EXPLORERPLUS_PERF_MODE`, `dotnet-trace`) and bring it to the other views' cost.
 
@@ -213,7 +209,7 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
   - The Settings buttons (Turn on, Update, Turn off and remove) [M6].
   - Removal when Explorer+ is uninstalled, a second Windows user, and results tabs restored from the session [M6].
   - The app right after the service starts, before sizes are read [I4].
-  - Recent changes with real results: Update the service from Settings, then each span, Include AppData, a folder's own recent changes, the 10,000 cut on 7 days, deletes from the list, and a tab restored from the session [I17].
+  - Recent changes with real results: Update the service from Settings, then each span, Include AppData, a folder's own recent changes, the 10,000 cut on 7 days, deletes from the list, and a tab restored from the session [I17]. The list updating by itself while files change, scrolled down and with a selection [I32].
 - **Flat view:** the index route after updating the service from Settings (a drive root, a folder with more than 10,000 files, "(the first 10,000 of N files)"), the type bar with your own view-rule extensions, deletes and renames in the list, and the toggle in the right pane [I19].
 - **Clean up:** the old files' other ages and sizes (and that they're remembered), the 10,000 cut, deleting rows (Recycle Bin, rows go away), a restored tab, and the entries in More, the palette and a drive tile's menu [I18].
 - **Shelf:** drops from other apps (a browser's download bar, an archive, a mail attachment), dragging out to other apps and the desktop, "Move here" and "Copy here", Ctrl+Shift+S and the item menu, the shelf after a restart, its place beside a maximized window and on a second monitor, and the light theme [I21].

@@ -67,6 +67,102 @@ public class FolderSizeWatcherTests : IDisposable
     }
 
     [Fact]
+    public void Change_watches_fire_once_for_changes_that_count() => RunSta(() =>
+    {
+        var skipped = Directory.CreateDirectory(Path.Combine(_root, "skip")).FullName;
+        var counted = Directory.CreateDirectory(Path.Combine(_root, "count")).FullName;
+        FolderSizeWatcher.Start();
+        var fired = 0;
+        var watch = FolderSizeWatcher.WatchChanges(_root, p => !p.StartsWith(skipped, StringComparison.OrdinalIgnoreCase), () => fired++);
+        try
+        {
+            // the drive watchers start in the background, so keep writing until one is reported
+            var n = 0;
+            var until = Stopwatch.StartNew();
+            while (fired == 0 && until.Elapsed < TimeSpan.FromSeconds(15))
+            {
+                File.WriteAllText(Path.Combine(skipped, $"s{n}.txt"), "x");
+                File.WriteAllText(Path.Combine(counted, $"c{n++}.txt"), "x");
+                Pump(TimeSpan.FromMilliseconds(500));
+            }
+            Assert.True(fired > 0);
+
+            Pump(TimeSpan.FromSeconds(3.5));
+            fired = 0;
+            File.WriteAllText(Path.Combine(skipped, "only-skipped.txt"), "x");
+            Pump(TimeSpan.FromSeconds(3.5));
+            Assert.Equal(0, fired);
+
+            var sw = Stopwatch.StartNew();
+            for (var i = 0; i < 10; i++) File.WriteAllText(Path.Combine(counted, $"burst{i}.txt"), "x");
+            while (fired == 0 && sw.Elapsed < TimeSpan.FromSeconds(6)) Pump(TimeSpan.FromMilliseconds(50));
+            Assert.Equal(1, fired);
+            Assert.InRange(sw.Elapsed.TotalSeconds, 1.9, 3.5);
+
+            watch.Dispose();
+            fired = 0;
+            File.WriteAllText(Path.Combine(counted, "after.txt"), "x");
+            Pump(TimeSpan.FromSeconds(3.5));
+            Assert.Equal(0, fired);
+        }
+        finally { watch.Dispose(); }
+    });
+
+    [Fact]
+    public void Recent_changes_tab_lists_new_files_by_itself()
+    {
+        var location = RecentChanges.Create(RecentSpan.FifteenMinutes,
+            ShellLocation.ResolveAsync(_root).GetAwaiter().GetResult()!, includeAppData: true);
+        // only with an index service that answers for the temp folder
+        long[]? known = null;
+        for (var wait = Stopwatch.StartNew(); wait.Elapsed < TimeSpan.FromSeconds(5) && known is not [>= 0]; Thread.Sleep(250))
+        {
+            known = IndexSearch.GetFolderSizesAsync([_root]).GetAwaiter().GetResult();
+            if (known is null) return;
+        }
+        if (known is not [>= 0]) return;
+
+        RunSta(() =>
+        {
+            FolderSizeWatcher.Start();
+            using var tab = new TabViewModel();
+            var load = tab.NavigateAsync(location);
+            PumpUntil(() => load.IsCompleted);
+
+            // the drive watchers start in the background, so keep adding files until the list follows
+            var n = 0;
+            var until = Stopwatch.StartNew();
+            while (until.Elapsed < TimeSpan.FromSeconds(20) && !tab.Items.Any(i => i.Name.StartsWith("new")))
+            {
+                File.WriteAllText(Path.Combine(_root, $"new{n++}.txt"), "x");
+                var step = Stopwatch.StartNew();
+                while (step.Elapsed < TimeSpan.FromSeconds(5) && !tab.Items.Any(i => i.Name.StartsWith("new"))) Pump(TimeSpan.FromMilliseconds(50));
+            }
+            Assert.Contains(tab.Items, i => i.Name.StartsWith("new"));
+        });
+    }
+
+    private static void RunSta(Action action)
+    {
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            try { action(); }
+            catch (Exception ex) { error = ex; }
+            finally
+            {
+                FolderSizeWatcher.SetActive(false);
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (error is not null) throw new Xunit.Sdk.XunitException(error.ToString());
+    }
+
+    [Fact]
     public void Index_sizes_in_an_open_folder_follow_changes()
     {
         var deep = Directory.CreateDirectory(Path.Combine(_root, "sub", "deep")).FullName;

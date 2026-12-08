@@ -376,8 +376,20 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     {
         // A search would restart on every change anywhere below it; F5 runs it again instead.
         if (location.IsTagView || location.IsDuplicates || location.IsRecentChanges || location.IsFlat || location.IsCleanup)
-            return ShellChangeWatcher.Instance.Watch(Pidl.Desktop, true, SHCNE.DELETE | SHCNE.RMDIR | SHCNE.RENAMEITEM | SHCNE.RENAMEFOLDER,
+        {
+            var gone = ShellChangeWatcher.Instance.Watch(Pidl.Desktop, true, SHCNE.DELETE | SHCNE.RMDIR | SHCNE.RENAMEITEM | SHCNE.RENAMEFOLDER,
                 c => RemoveGone(c.Path1));
+            if (!location.IsRecentChanges) return gone;
+            // the list's own churn (AppData) would run it again and again for nothing (I32)
+            var appData = location.RecentIncludesAppData;
+            var live = FolderSizeWatcher.WatchChanges(location.SearchScope?.FileSystemPath, p => appData || !IsInAppData(p), () =>
+            {
+                if (!ReferenceEquals(_location, location)) return;
+                if (IsLoading) _dirtyDuringLoad = true;
+                else _ = RefreshAsync();
+            });
+            return new Both(gone, live);
+        }
         if (location.IsSearch) return null;
         if (location.IsHome)
         {
@@ -391,6 +403,9 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         var found = NetworkFolder.Watch(() => ui?.Post(_ => ScheduleRefresh(0), null));
         return new Both(watch, found);
     }
+
+    private static bool IsInAppData(string path) =>
+        path.Contains(@"\AppData\", StringComparison.OrdinalIgnoreCase) || path.EndsWith(@"\AppData", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Searches for <paramref name="query"/> in this tab's folder (or the folder of the current results): instantly
