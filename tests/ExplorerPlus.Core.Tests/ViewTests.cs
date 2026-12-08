@@ -355,6 +355,47 @@ public class ViewTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Disk_charts_give_screen_readers_their_cells(bool sunburst) => RunSta(() =>
+    {
+        DiskNode Node(string name, long size, DiskNode? parent, bool folder = false) =>
+            new() { Name = name, Path = $@"C:\x\{name}", IsFolder = folder, Parent = parent, Size = size };
+        var root = Node("root", 1000, null, folder: true);
+        var sub = Node("sub", 600, root, folder: true);
+        sub._children = [Node("a.jpg", 400, sub), Node("b.txt", 200, sub)];
+        root._children = [sub, Node("c.mp3", 400, root)];
+        DiskChart chart = sunburst ? new SunburstView() : new TreemapView();
+        chart.Root = root;
+        DiskNode? clicked = null;
+        chart.NodeClicked += n => clicked = n;
+        var window = new Window
+        {
+            Content = chart, Width = 600, Height = 600, Left = -20000, Top = -20000,
+            ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None,
+        };
+        window.Show();
+        try
+        {
+            Pump();
+            var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(chart);
+            Assert.Equal("Disk usage of root", peer.GetName());
+            var cells = peer.GetChildren();
+            Assert.Equal(["sub, ", "c.mp3, "], cells.Select(c => c.GetName()[..(c.GetName().IndexOf(',') + 2)]));
+            Assert.Contains("60% of root", cells[0].GetName());
+            Assert.EndsWith("40% of root, Music", cells[1].GetName());
+            Assert.Equal(["a.jpg", "b.txt"], cells[0].GetChildren().Select(c => c.GetName().Split(',')[0]));
+            Assert.Null(cells[1].GetChildren());
+            Assert.False(cells[1].GetBoundingRectangle().IsEmpty);
+
+            var invoke = (System.Windows.Automation.Provider.IInvokeProvider)cells[1].GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke);
+            invoke.Invoke();
+            Assert.Equal("c.mp3", clicked?.Name);
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
     [InlineData("narrow", false)]
     [InlineData("widen", false)]
     [InlineData("both", false)]

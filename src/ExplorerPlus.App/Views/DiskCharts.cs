@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -171,6 +173,25 @@ public abstract class DiskChart : FrameworkElement
 
     protected abstract DiskNode? HitTest(Point p);
 
+    // what the last render drew, with each cell's parent, for UI Automation
+    internal abstract IReadOnlyList<ChartCell> DrawnCells { get; }
+
+    internal void Click(DiskNode node) => NodeClicked?.Invoke(node);
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new ChartPeer(this);
+
+    private (DiskNode, DiskNode)[] _drawn = [];
+
+    // a hover redraws the chart without changing its cells
+    protected void CellsDrawn()
+    {
+        var drawn = DrawnCells.Select(c => (c.Node, c.Parent)).ToArray();
+        if (drawn.SequenceEqual(_drawn)) return;
+        _drawn = drawn;
+        if (UIElementAutomationPeer.FromElement(this) is ChartPeer peer)
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, peer.Refresh);
+    }
+
     protected bool IsDimmed(DiskNode node) =>
         _kinds.Count > 0 && (node.IsFolder || node.IsOther || !_kinds.Contains(FileKinds.Of(node)));
 
@@ -232,18 +253,131 @@ public abstract class DiskChart : FrameworkElement
     }
 }
 
+internal readonly record struct ChartCell(DiskNode Node, DiskNode Parent, Rect Bounds);
+
+// the charts are drawn by hand, so their cells reach screen readers through these (I37)
+internal sealed class ChartPeer(DiskChart owner) : FrameworkElementAutomationPeer(owner)
+{
+    private Dictionary<DiskNode, CellPeer> _cells = [];
+
+    public DiskChart Chart => owner;
+
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Tree;
+
+    protected override string GetClassNameCore() => owner.GetType().Name;
+
+    protected override string GetNameCore()
+    {
+        var name = base.GetNameCore();
+        if (name.Length > 0) return name;
+        return owner.Root is { } root ? $"Disk usage of {root.Name}" : "Disk usage";
+    }
+
+    protected override List<AutomationPeer>? GetChildrenCore() => ChildrenOf(owner.Root);
+
+    internal List<AutomationPeer>? ChildrenOf(DiskNode? parent)
+    {
+        if (parent is null) return null;
+        var children = new List<AutomationPeer>();
+        foreach (var cell in owner.DrawnCells)
+            if (cell.Parent == parent)
+            {
+                if (!_cells.TryGetValue(cell.Node, out var peer)) _cells[cell.Node] = peer = new CellPeer(this, cell.Node);
+                children.Add(peer);
+            }
+        return children.Count > 0 ? children : null;
+    }
+
+    internal Rect BoundsOf(DiskNode node)
+    {
+        foreach (var cell in owner.DrawnCells)
+            if (cell.Node == node) return cell.Bounds;
+        return Rect.Empty;
+    }
+
+    public void Refresh()
+    {
+        var drawn = owner.DrawnCells.Select(c => c.Node).ToHashSet();
+        _cells = _cells.Where(p => drawn.Contains(p.Key)).ToDictionary();
+        foreach (var peer in _cells.Values) peer.ResetChildrenCache();
+        ResetChildrenCache();
+    }
+}
+
+internal sealed class CellPeer(ChartPeer chart, DiskNode node) : AutomationPeer, IInvokeProvider
+{
+    public DiskNode Node => node;
+
+    protected override string GetNameCore()
+    {
+        var size = node.Size < 0 ? "measuring" : SizeFormat.Format(node.Size);
+        var share = node.Parent is { Size: > 0 } parent && node.Size >= 0 ? $", {Share(node.Size, parent.Size)} of {parent.Name}" : "";
+        var kind = node.IsFolder || node.IsOther ? "" : $", {FileKinds.Label(FileKinds.Of(node))}";
+        return $"{node.Name}, {size}{share}{kind}";
+    }
+
+    private static string Share(long part, long whole)
+    {
+        var percent = 100.0 * part / whole;
+        return percent < 1 ? "less than 1%" : $"{percent:0}%";
+    }
+
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.TreeItem;
+    protected override string GetClassNameCore() => "DiskChartCell";
+    protected override string GetAutomationIdCore() => node.Path;
+    protected override List<AutomationPeer>? GetChildrenCore() => node.IsFolder ? chart.ChildrenOf(node) : null;
+
+    protected override Rect GetBoundingRectangleCore()
+    {
+        var bounds = chart.BoundsOf(node);
+        var owner = chart.Chart;
+        if (bounds.IsEmpty || PresentationSource.FromVisual(owner) is null) return Rect.Empty;
+        return new Rect(owner.PointToScreen(bounds.TopLeft), owner.PointToScreen(bounds.BottomRight));
+    }
+
+    protected override Point GetClickablePointCore()
+    {
+        var r = GetBoundingRectangleCore();
+        return r.IsEmpty ? new Point(double.NaN, double.NaN) : new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+    }
+
+    protected override bool IsOffscreenCore() => !chart.Chart.IsVisible || chart.BoundsOf(node).IsEmpty;
+    public override object? GetPattern(PatternInterface patternInterface) => patternInterface == PatternInterface.Invoke && !node.IsOther ? this : null;
+
+    // as a click: a folder opens in the chart, a file is selected in the list
+    public void Invoke() => chart.Chart.Click(node);
+
+    protected override string GetAcceleratorKeyCore() => "";
+    protected override string GetAccessKeyCore() => "";
+    protected override string GetHelpTextCore() => "";
+    protected override string GetItemStatusCore() => "";
+    protected override string GetItemTypeCore() => node.IsFolder ? "Folder" : "File";
+    protected override AutomationPeer? GetLabeledByCore() => null;
+    protected override AutomationOrientation GetOrientationCore() => AutomationOrientation.None;
+    protected override bool HasKeyboardFocusCore() => false;
+    protected override bool IsContentElementCore() => true;
+    protected override bool IsControlElementCore() => true;
+    protected override bool IsEnabledCore() => true;
+    protected override bool IsKeyboardFocusableCore() => false;
+    protected override bool IsPasswordCore() => false;
+    protected override bool IsRequiredForFormCore() => false;
+    protected override void SetFocusCore() { }
+}
+
 public sealed class TreemapView : DiskChart
 {
     private const double Header = 18;
-    private readonly List<(Rect Rect, DiskNode Node)> _cells = [];
+    private readonly List<ChartCell> _cells = [];
     private static readonly Pen Mark = Frozen(new Pen(Brushes.White, 2));
+
+    internal override IReadOnlyList<ChartCell> DrawnCells => _cells;
 
     protected override void OnRender(DrawingContext dc)
     {
         _cells.Clear();
         dc.DrawRectangle(Background, null, new Rect(RenderSize));
-        if (Root is not { } root) return;
-        Draw(dc, root, new Rect(RenderSize), 0);
+        if (Root is { } root) Draw(dc, root, new Rect(RenderSize), 0);
+        CellsDrawn();
     }
 
     private void Draw(DrawingContext dc, DiskNode folder, Rect area, int depth)
@@ -256,7 +390,7 @@ public sealed class TreemapView : DiskChart
             var rect = rects[i];
             if (rect.Width < 2 || rect.Height < 2) continue;
             rect.Inflate(-1, -1);
-            _cells.Add((rect, node));
+            _cells.Add(new ChartCell(node, folder, rect));
             var dim = IsDimmed(node);
             var nested = node.IsFolder && node.Children is not null && depth < 2 && rect.Width > 60 && rect.Height > 50;
             if (dim) dc.PushOpacity(0.25);
@@ -294,7 +428,7 @@ public sealed class TreemapView : DiskChart
     protected override DiskNode? HitTest(Point p)
     {
         for (var i = _cells.Count - 1; i >= 0; i--)
-            if (_cells[i].Rect.Contains(p)) return _cells[i].Node;
+            if (_cells[i].Bounds.Contains(p)) return _cells[i].Node;
         return null;
     }
 
@@ -309,8 +443,11 @@ public sealed class SunburstView : DiskChart
 {
     private const int Rings = 3;
     private readonly List<(int Ring, double Start, double Sweep, DiskNode Node)> _arcs = [];
+    private readonly List<ChartCell> _cells = [];
     private Point _center;
     private double _inner, _ring;
+
+    internal override IReadOnlyList<ChartCell> DrawnCells => _cells;
 
     /// <summary>The middle was clicked: go up a level.</summary>
     public event Action? CenterClicked;
@@ -318,7 +455,14 @@ public sealed class SunburstView : DiskChart
     protected override void OnRender(DrawingContext dc)
     {
         _arcs.Clear();
+        _cells.Clear();
         dc.DrawRectangle(Background, null, new Rect(RenderSize));
+        Draw(dc);
+        CellsDrawn();
+    }
+
+    private void Draw(DrawingContext dc)
+    {
         if (Root is not { } root) return;
         var radius = Math.Max(0, Math.Min(RenderSize.Width, RenderSize.Height) / 2 - 8);
         _center = new Point(RenderSize.Width / 2, RenderSize.Height / 2);
@@ -355,10 +499,12 @@ public sealed class SunburstView : DiskChart
             if (part >= 0.3)
             {
                 _arcs.Add((ring, at, part, node));
+                var arc = Arc(_inner + ring * _ring, _inner + (ring + 1) * _ring, at, part);
+                _cells.Add(new ChartCell(node, folder, arc.Bounds));
                 var brush = IsMarked(node) ? Brushes.White : FileKinds.BrushOf(node, ring);
                 var dim = IsDimmed(node);
                 if (dim) dc.PushOpacity(0.25);
-                dc.DrawGeometry(brush, gap, Arc(_inner + ring * _ring, _inner + (ring + 1) * _ring, at, part));
+                dc.DrawGeometry(brush, gap, arc);
                 if (dim) dc.Pop();
                 if (node.IsFolder) DrawRing(dc, node, at, part, ring + 1, gap);
             }
