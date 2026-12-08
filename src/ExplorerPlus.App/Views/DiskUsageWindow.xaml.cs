@@ -169,7 +169,7 @@ public partial class DiskUsageWindow : Window
     {
         foreach (var kind in FileKinds.All)
         {
-            var toggle = new ToggleButton { Style = (Style)FindResource("RecentToggle"), Content = FileKinds.Label(kind), Tag = kind };
+            var toggle = new ClickToggleButton { Style = (Style)FindResource("RecentToggle"), Content = FileKinds.Label(kind), Tag = kind };
             toggle.Click += (_, _) =>
             {
                 if (toggle.IsChecked == true) _kinds.Add(kind); else _kinds.Remove(kind);

@@ -745,8 +745,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         _sorted = sorted;
         _sortedKey = key;
 
-        // Live size updates re-sort often, and rebuilding rows that didn't move is the costly part (I29). A group
-        // header changes only through a reset, even when no row moves
+        // rows that didn't move aren't rebuilt; group headers change only through a reset (I29)
         if (groupBy is not null || !Items.SequenceEqual(result)) Items.ReplaceAll(result);
         OnPropertyChanged(nameof(ShowEmptyMessage));
         UpdateStatus();

@@ -4,11 +4,11 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 ## Status (18 Nov 2026)
 
-- **Now:** I31, toggles through UI Automation.
-- **Next, in order** (the loose ends turned into steps, 8 Dec 2026, at the user's request): I32 live recent changes, I33 List view scrolling, I34 the unknown UI Automation listener, I35 the first menu after idle, I36 lighter rows and the working set, I37 disk usage charts for screen readers.
+- **Now:** I32, live recent changes.
+- **Next, in order** (the loose ends turned into steps, 8 Dec 2026, at the user's request): I33 List view scrolling, I34 the unknown UI Automation listener, I35 the first menu after idle, I36 lighter rows and the working set, I37 disk usage charts for screen readers.
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30. What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
@@ -144,9 +144,6 @@ From the 14 Nov 2026 brainstorm, in the order chosen with the user (not GitHub i
 
 I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 2026 (the user asked to tackle them one by one): bugs first, then the release flake, accessibility, the missing live updates, and the performance work last, since it is the biggest.
 
-**I31: toolbar and status toggles through UI Automation [I19].**
-- Recent changes' spans, flat view and its kinds, and Clean up's lists only act on a click: UI Automation's Toggle changes the check mark without running them, so a screen reader can't use them. Bind them so a toggle by any means runs the command.
-
 **I32: recent changes update while the tab is open [I17].**
 - No live updates (F5 runs it again), and no Home row (the sketch had one).
 - Decide with the user: whether to add the Home row, and how often the list may refresh itself (on change notices, debounced).
@@ -186,7 +183,7 @@ I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 
 Gathered from the finished steps; the step in brackets has the details in HISTORY.md. Strike an item when it has been tried, and turn what fails into a fix or a step.
 - **Windows integration.** These only work from an Explorer+ started normally, not from the Claude desktop app (see the MSIX note in CLAUDE.md).
   - Folder links from other apps, Win+E, VS Code "Show in folder" and Office "Open file location", and uninstalling with the default file manager on [M4].
-  - The taskbar progress, `Ctrl+N` and a Narrator pass [M4].
+  - The taskbar progress, `Ctrl+N` and a Narrator pass [M4], including the toolbar and status toggles and the check boxes of Batch rename and Compare [I31].
   - The new icon in the Start menu and in installed apps [I1].
   - A real app's "Show in folder" when the folder is open in a background tab or a right pane: it should switch to it, not open a new tab [I25].
   - A real app's "Show in folder" for a folder that isn't open: a new window, the active tab left alone [I26].

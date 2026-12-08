@@ -1,6 +1,7 @@
 <Window x:Class="ExplorerPlus.App.Views.CompareWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:ExplorerPlus.App.Views"
         Title="Compare folders - Explorer+" Width="1000" Height="680" MinWidth="680" MinHeight="440"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
@@ -58,9 +59,9 @@
         </Grid>
 
         <WrapPanel Grid.Row="2" Margin="0,8,0,0">
-            <CheckBox x:Name="ContentBox" Content="Compare contents" Click="OnCompareClick"
+            <views:ClickCheckBox x:Name="ContentBox" Content="Compare contents" Click="OnCompareClick"
                       ToolTip="Read files of the same size to tell whether they really match. Slower, but finds changes that kept the size and date." />
-            <CheckBox x:Name="SameBox" Content="Show identical files" Click="OnFilterChanged" />
+            <views:ClickCheckBox x:Name="SameBox" Content="Show identical files" Click="OnFilterChanged" />
             <Button x:Name="CompareButton" Content="Compare" MinWidth="96" Click="OnCompareClick" />
         </WrapPanel>
 
@@ -118,7 +119,7 @@
                     <ComboBoxItem Content="Right to left (left becomes a copy)" />
                     <ComboBoxItem Content="Both ways (newer file wins)" />
                 </ComboBox>
-                <CheckBox x:Name="ExtrasBox" Content="Remove items that are only in the target" Click="OnFilterChanged"
+                <views:ClickCheckBox x:Name="ExtrasBox" Content="Remove items that are only in the target" Click="OnFilterChanged"
                           ToolTip="They go to the Recycle Bin, so the target ends up with exactly the source's files." />
             </WrapPanel>
             <DockPanel Grid.Row="1" Margin="0,12,0,0" LastChildFill="True">

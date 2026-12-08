@@ -75,7 +75,6 @@ public static class FolderSizeWatcher
         });
     }
 
-    /// <summary>Reports changes below a folder that is open, whether or not its sizes are cached (the index's aren't).</summary>
     public static IDisposable Track(string folder)
     {
         folder = Path.TrimEndingDirectorySeparator(folder);

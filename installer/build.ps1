@@ -123,8 +123,7 @@ $out = Join-Path $root "artifacts\installer"
 if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
 
 Write-Host "Publishing Explorer+ $Version ($Arch)..."
-# Its own obj and bin folders, so a dev build, a test run or an editor's background restore can't replace the
-# restore under it without this runtime (NETSDK1047 now and then, I30)
+# own obj and bin folders, so other builds and restores can't swap the restore under it (I30)
 $publishArgs = @((Join-Path $root "src\ExplorerPlus.App\ExplorerPlus.App.csproj"), "-c", "Release", "-r", "win-$Arch",
     "--self-contained", "false", "-p:PublishReadyToRun=true", "-p:Version=$Version", "-p:DebugType=none",
     "--artifacts-path", (Join-Path $root "artifacts\build"), "-o", $publish)

@@ -50,7 +50,7 @@ public static class FolderLoader
             ? NetworkFolder.Worker.Run(() => Produce(NetworkFolder.Enumerate(location.Pidl, ct), channel.Writer, ct), ct)
             : StaWorkerPool.Enumeration.Run(() => Produce(ShellFolderEnumerator.Enumerate(location.Pidl, ct), channel.Writer, ct), ct);
 
-        // Nothing here waits for a thread-pool thread, so a busy pool can't stall a load (I28)
+        // no pool threads here, so a busy pool can't stall a load (I28)
         _ = producer.ContinueWith(t => channel.Writer.TryComplete(t.Exception?.GetBaseException()),
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 

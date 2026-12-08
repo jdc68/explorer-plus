@@ -351,6 +351,34 @@ public class ViewTests
         return null;
     }
 
+    [Fact]
+    public void Toggling_through_ui_automation_clicks_like_the_mouse() => RunSta(() =>
+    {
+        static (int Clicks, bool? Checked) Toggle(System.Windows.Controls.Primitives.ToggleButton button)
+        {
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+            var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(button);
+            var toggle = (System.Windows.Automation.Provider.IToggleProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle);
+            toggle.Toggle();
+            return (clicks, button.IsChecked);
+        }
+
+        Assert.Equal((0, true), Toggle(new System.Windows.Controls.Primitives.ToggleButton()));
+        Assert.Equal((1, true), Toggle(new ClickToggleButton()));
+        Assert.Equal((1, true), Toggle(new ClickCheckBox()));
+
+        // the theme's styles are keyed by the base type
+        var themed = new Style(typeof(CheckBox));
+        var box = new ClickCheckBox();
+        var panel = new StackPanel { Resources = { [typeof(CheckBox)] = themed }, Children = { box } };
+        Assert.Same(themed, box.Style);
+        var own = new Style(typeof(CheckBox));
+        var styled = new ClickCheckBox { Style = own };
+        panel.Children.Add(styled);
+        Assert.Same(own, styled.Style);
+    });
+
     private static void RunSta(Action action)
     {
         Exception? error = null;

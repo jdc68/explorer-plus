@@ -18,8 +18,8 @@
             <Button x:Name="UpButton" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE74A;" Click="OnUpClick"
                     ToolTip="Up a level (Backspace)" AutomationProperties.Name="Up" />
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <ToggleButton x:Name="TreemapButton" Style="{StaticResource RecentToggle}" Content="Treemap" Click="OnChartClick" />
-                <ToggleButton x:Name="SunburstButton" Style="{StaticResource RecentToggle}" Content="Sunburst" Click="OnChartClick" />
+                <views:ClickToggleButton x:Name="TreemapButton" Style="{StaticResource RecentToggle}" Content="Treemap" Click="OnChartClick" />
+                <views:ClickToggleButton x:Name="SunburstButton" Style="{StaticResource RecentToggle}" Content="Sunburst" Click="OnChartClick" />
             </StackPanel>
             <ItemsControl x:Name="Crumbs" VerticalAlignment="Center" Margin="4,0" Focusable="False">
                 <ItemsControl.ItemsPanel>
