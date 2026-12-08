@@ -22,9 +22,9 @@ $exe = Join-Path $build "ExplorerPlus.exe"
 if (-not $SkipPublish -or -not (Test-Path $exe)) {
     Write-Host "Publishing a ReadyToRun build..."
     $project = Join-Path $root "src\ExplorerPlus.App\ExplorerPlus.App.csproj"
-    $output = dotnet restore $project -r "win-$Arch" -p:PublishReadyToRun=true
-    if ($LASTEXITCODE -ne 0) { $output | Write-Host; throw "dotnet restore failed" }
-    $output = dotnet publish $project -c Release -r "win-$Arch" --self-contained false -p:PublishReadyToRun=true -p:DebugType=none -o $build
+    # its own obj and bin folders, as in build.ps1 (I30)
+    $output = dotnet publish $project -c Release -r "win-$Arch" --self-contained false -p:PublishReadyToRun=true -p:DebugType=none `
+        --artifacts-path (Join-Path $perf "obj") -o $build
     if ($LASTEXITCODE -ne 0) { $output | Write-Host; throw "dotnet publish failed" }
 }
 

@@ -4,11 +4,11 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 ## Status (18 Nov 2026)
 
-- **Now:** I30, the NETSDK1047 publish flake.
-- **Next, in order** (the loose ends turned into steps, 8 Dec 2026, at the user's request): I31 toggles through UI Automation, I32 live recent changes, I33 List view scrolling, I34 the unknown UI Automation listener, I35 the first menu after idle, I36 lighter rows and the working set, I37 disk usage charts for screen readers.
+- **Now:** I31, toggles through UI Automation.
+- **Next, in order** (the loose ends turned into steps, 8 Dec 2026, at the user's request): I32 live recent changes, I33 List view scrolling, I34 the unknown UI Automation listener, I35 the first menu after idle, I36 lighter rows and the working set, I37 disk usage charts for screen readers.
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30. What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
@@ -143,9 +143,6 @@ Hidden menu entries stay reachable with Shift+right-click, which shows the full,
 From the 14 Nov 2026 brainstorm, in the order chosen with the user (not GitHub issues). What hurts every day comes first, then the features that reuse the index service, then the ones with their own UI. I15, the performance budget, came first in that list. Speed is the product's main promise, and these features can slow it down, so run `installer/perf.ps1` after any of them that touches the file list, loading or startup. Each spec is only a sketch.
 
 I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 2026 (the user asked to tackle them one by one): bugs first, then the release flake, accessibility, the missing live updates, and the performance work last, since it is the biggest.
-
-**I30: `build.ps1`'s first publish after a plain build fails with NETSDK1047 [I7].**
-- Twice on 18 Nov 2026, despite the restore for the target runtime; running it again with the same `-Version` works. Find which project's assets file is missing the runtime and fix the restore, or retry the publish once.
 
 **I31: toolbar and status toggles through UI Automation [I19].**
 - Recent changes' spans, flat view and its kinds, and Clean up's lists only act on a click: UI Automation's Toggle changes the check mark without running them, so a screen reader can't use them. Bind them so a toggle by any means runs the command.

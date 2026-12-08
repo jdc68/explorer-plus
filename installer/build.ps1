@@ -123,11 +123,16 @@ $out = Join-Path $root "artifacts\installer"
 if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
 
 Write-Host "Publishing Explorer+ $Version ($Arch)..."
-# after a plain build the WPF temp project reuses a restore without this runtime (NETSDK1047)
-dotnet restore (Join-Path $root "src\ExplorerPlus.App\ExplorerPlus.App.csproj") -r "win-$Arch" -p:PublishReadyToRun=true
-if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed" }
-dotnet publish (Join-Path $root "src\ExplorerPlus.App\ExplorerPlus.App.csproj") -c Release -r "win-$Arch" --self-contained false `
-    -p:PublishReadyToRun=true -p:Version=$Version -p:DebugType=none -o $publish
+# Its own obj and bin folders, so a dev build, a test run or an editor's background restore can't replace the
+# restore under it without this runtime (NETSDK1047 now and then, I30)
+$publishArgs = @((Join-Path $root "src\ExplorerPlus.App\ExplorerPlus.App.csproj"), "-c", "Release", "-r", "win-$Arch",
+    "--self-contained", "false", "-p:PublishReadyToRun=true", "-p:Version=$Version", "-p:DebugType=none",
+    "--artifacts-path", (Join-Path $root "artifacts\build"), "-o", $publish)
+dotnet publish @publishArgs
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "dotnet publish failed; trying once more..."
+    dotnet publish @publishArgs
+}
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 # The index service ships inside the app folder (Settings installs it to Program Files from there).
 foreach ($file in "ExplorerPlus.IndexService.exe", "ExplorerPlus.IndexService.dll", "ExplorerPlus.IndexService.runtimeconfig.json", "ExplorerPlus.Indexing.dll") {
