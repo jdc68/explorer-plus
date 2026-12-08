@@ -176,7 +176,8 @@ public partial class App : Application
         }
 
         var existing = MainWindows.LastOrDefault();
-        if (fromOtherInstance && existing is not null && !cmd.NewWindow && settings.OpenFoldersInNewTab)
+        // "Show in folder" from another app gets its own window, so it never takes over the tab you're in
+        if (fromOtherInstance && existing is not null && !cmd.NewWindow && settings.OpenFoldersInNewTab && select is null)
         {
             existing.BringToFront();
             if (targets.Count == 0) targets.Add(settings.StartLocation);
@@ -197,7 +198,7 @@ public partial class App : Application
     }
 
     // a folder already open in a tab or pane is shown there, not opened again (#29)
-    private static bool RevealOpenTab(string target, string? select)
+    internal static bool RevealOpenTab(string target, string? select)
     {
         var path = target.TrimEnd('\\');
         bool Same(string? s) => s is not null && string.Equals(s.TrimEnd('\\'), path, StringComparison.OrdinalIgnoreCase);

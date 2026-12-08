@@ -11,12 +11,23 @@ public static class ShellFolderEnumerator
 
     public static IEnumerable<FolderEntry> Enumerate(Pidl folderPidl, CancellationToken ct = default)
     {
-        var filter = ShellFilter.Default;
         var folder = ShellNative.BindToFolder(folderPidl);
+        try
+        {
+            foreach (var entry in Enumerate(folder, folderPidl, network: false, ct)) yield return entry;
+        }
+        finally { ShellNative.Release(folder); }
+    }
+
+    // network: list what discovery has found so far instead of waiting for it, grouped by category
+    internal static IEnumerable<FolderEntry> Enumerate(IShellFolder folder, Pidl folderPidl, bool network, CancellationToken ct)
+    {
+        var filter = ShellFilter.Default;
         IEnumIDList? enumerator = null;
         try
         {
             var flags = SHCONTF.FOLDERS | SHCONTF.NONFOLDERS | SHCONTF.INCLUDEHIDDEN | SHCONTF.INCLUDESUPERHIDDEN;
+            if (network) flags |= SHCONTF.ENABLE_ASYNC;
             var hr = folder.EnumObjects(IntPtr.Zero, flags, out enumerator);
             if (hr < 0) Marshal.ThrowExceptionForHR(hr);
             if (enumerator is null) yield break;
@@ -28,7 +39,7 @@ public static class ShellFolderEnumerator
                 try
                 {
                     var abs = Shell32.ILCombine(parentNative.Ptr, child);
-                    try { entry = CreateEntry(abs, filter); }
+                    try { entry = CreateEntry(abs, filter, network); }
                     finally { Shell32.ILFree(abs); }
                 }
                 finally { Marshal.FreeCoTaskMem(child); }
@@ -36,14 +47,10 @@ public static class ShellFolderEnumerator
                 if (entry is not null) yield return entry;
             }
         }
-        finally
-        {
-            ShellNative.Release(enumerator);
-            ShellNative.Release(folder);
-        }
+        finally { ShellNative.Release(enumerator); }
     }
 
-    private static FolderEntry? CreateEntry(IntPtr absolutePidl, ShellFilter filter)
+    private static FolderEntry? CreateEntry(IntPtr absolutePidl, ShellFilter filter, bool categories)
     {
         var item = ShellNative.TryCreateItem2(absolutePidl);
         if (item is null) return null;
@@ -88,6 +95,7 @@ public static class ShellFolderEnumerator
                 Modified = modified,
                 TypeName = typeName,
                 IconIndex = icon,
+                Section = categories ? ShellNative.GetString(item, PropertyKeys.Category) : null,
             };
         }
         finally { ShellNative.Release(item); }

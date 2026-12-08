@@ -7,11 +7,11 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 - **Now:** nothing is planned; the backlog below waits for the user.
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
-- A new step takes the next free number (I26 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
+- A new step takes the next free number (I28 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
 - A step's "Decide with the user" lines are settled before it is built.
 - When a step is done, its spec and write-up (what was built, findings, how it was checked) move to HISTORY.md. Its "not tried by hand" items go to "Open checks" and anything left for later to "Loose ends". Section 7 is updated when files are added, section 8 when something is measured, and section 5 when the user makes a decision that must hold.
 
@@ -133,6 +133,7 @@ Speed comes from a hybrid:
 Hidden menu entries stay reachable with Shift+right-click, which shows the full, unfiltered menu.
 
 - **Files in use** (17 Nov 2026, I16): when a delete fails because an app has the file open, "Force delete" first asks that app to close (Restart Manager, so it can save) and only ends it after a second confirmation, then deletes again. It shows only after a failed delete, never as a menu entry of its own. There is no "Delete on next restart". Apps of other Windows users, apps running as administrator, services, Windows Explorer and Windows itself are named but never closed (no UAC prompt is offered for them).
+- **Open file location never replaces the tab you're in** (18 Nov 2026, I26): inside Explorer+ it always opens a new tab next to the current one; from another app ("Show in folder", `/select,`, or the shell navigating an Explorer+ window) it opens a new window, whatever "Open folders from other apps in a new tab" says. A folder that is already open in a tab or pane is still shown there instead (#29, I25).
 
 ## 6. Roadmap
 
@@ -161,6 +162,7 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
   - The taskbar progress, `Ctrl+N` and a Narrator pass [M4].
   - The new icon in the Start menu and in installed apps [I1].
   - A real app's "Show in folder" when the folder is open in a background tab or a right pane: it should switch to it, not open a new tab [I25].
+  - A real app's "Show in folder" for a folder that isn't open: a new window, the active tab left alone [I26].
 - **Lists and views:**
   - Drag and drop, marquee, the header column menu, zoom and collapsing groups [M2].
   - The scroll reset in icon views [I2].
@@ -170,6 +172,8 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
   - Office and PDF preview handlers, and undoing a delete by hand [M2].
   - Starred items and the Starred section, New ▸ templates of each kind, and compress and extract from the menus with progress and Esc [M3].
   - Empty and Restore in the Recycle Bin, Map and Disconnect network drive, the cross-folder menu in Home and search, and Remove from Recent [M3].
+  - Network with a second computer on line, and opening a computer's shares from its tile [Network fix, 21 Nov 2026].
+  - The folder total in the status bar with a filter on, with folder sizes off, without the index service, and while files change [I27].
 - **Drag and drop:**
   - Telegram, a browser, File Explorer and the desktop as drop targets (their labels), and Esc over the window [I5].
   - Drags between two windows and onto the sidebar or a tab, and right-drags [M6].
@@ -234,7 +238,8 @@ src/ExplorerPlus.IndexService  LocalSystem Windows service (raw advapi32, no NuG
 src/ExplorerPlus.Core          no WPF
   Shell/                       Pidl, ShellLocation, FolderEntry, ShellNative, ShellInfoCache, ShellFilter
                                listing: FolderLoader (streaming), FastFolderEnumerator, ShellFolderEnumerator,
-                                 HomeFeed, SearchLocation, IndexSearch, RecentChanges, FlatView, CleanupList, TagView, DuplicateFinder, ThisPc
+                                 HomeFeed, SearchLocation, IndexSearch, RecentChanges, FlatView, CleanupList, TagView, DuplicateFinder, ThisPc,
+                                 NetworkFolder (kept bound, async, polled)
                                actions: FileOperations, FileOpLog, ShellContextMenu, ShellClipboard, ShellDragDrop,
                                  ShellLauncher, LocationActions, Associations, LinkResolver, ShellNewTemplates,
                                  Archives, BatchRename, FolderCompare, WindowsQuickAccess, FileLocks, DiskUsage

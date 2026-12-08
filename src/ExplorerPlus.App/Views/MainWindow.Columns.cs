@@ -179,7 +179,7 @@ public partial class MainWindow
     private static string? SectionGroupLabel(TabViewModel tab) => tab.Kind switch
     {
         LocationKind.Home => "Section",
-        LocationKind.ThisPC => "Category",
+        LocationKind.ThisPC or LocationKind.Network => "Category",
         LocationKind.Search when tab.IsFlat => "Folder",
         _ => null,
     };

@@ -66,6 +66,8 @@
 
         <!-- File list row -->
         <Style x:Key="FileRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource FileRowBaseStyle}">
+            <!-- rows end at the last column, so the space to the right is the folder's background -->
+            <Setter Property="HorizontalAlignment" Value="Left" />
             <EventSetter Event="MouseDoubleClick" Handler="OnItemDoubleClick" />
             <EventSetter Event="PreviewMouseUp" Handler="OnItemMouseUp" />
         </Style>

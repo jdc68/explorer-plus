@@ -789,14 +789,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     // ---------- Home ----------
 
     /// <summary>Opens the folder an item lives in, with the item selected (Home and search results).</summary>
-    public async Task OpenFileLocationAsync(ItemViewModel item, OpenTarget target = OpenTarget.Here)
+    // always a new tab beside this one, so the results it came from stay open
+    public async Task OpenFileLocationAsync(ItemViewModel item)
     {
         if (item.Entry.Path is not { } path || Path.GetDirectoryName(path.TrimEnd('\\')) is not { } parent) return;
         var location = await ShellLocation.ResolveAsync(parent);
         if (location is null) { ShowNotice($"Windows can't find \u201c{parent}\u201d."); return; }
-        if (target == OpenTarget.NewTab)
-            await OpenTabAsync(location, selectPath: path, index: CurrentTab is null ? null : Tabs.IndexOf(CurrentTab) + 1);
-        else await NavigateAsync(location, OpenTarget.Here, selectPath: path);
+        await OpenTabAsync(location, selectPath: path, index: CurrentTab is null ? null : Tabs.IndexOf(CurrentTab) + 1);
     }
 
     /// <summary>Takes items off Home's Recent files by deleting Windows' recent-item shortcuts (the files stay).</summary>

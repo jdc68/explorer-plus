@@ -44,6 +44,8 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private DateTime _renameNextCreatedUntil;
     private CancellationTokenSource? _refreshDebounce;
     private CancellationTokenSource? _sizesCts;
+    private long? _folderTotal;
+    private bool _folderTotalPending;
     private readonly HashSet<ItemViewModel> _sizesPending = [];
     private ViewMode _viewMode = ViewMode.Details;
     private bool _viewIsRemembered;
@@ -380,7 +382,11 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             var recent = ShellNative.TryParse(Environment.GetFolderPath(Environment.SpecialFolder.Recent));
             return recent is null ? null : ShellChangeWatcher.Instance.Watch(recent, false, SHCNE.ALLEVENTS, _ => ScheduleRefresh(1500));
         }
-        return ShellChangeWatcher.Instance.Watch(location.Pidl, false, SHCNE.ALLEVENTS, OnShellChange);
+        var watch = ShellChangeWatcher.Instance.Watch(location.Pidl, false, SHCNE.ALLEVENTS, OnShellChange);
+        if (!location.IsNetwork) return watch;
+        var ui = SynchronizationContext.Current;
+        var found = NetworkFolder.Watch(() => ui?.Post(_ => ScheduleRefresh(0), null));
+        return new Both(watch, found);
     }
 
     /// <summary>
@@ -830,11 +836,12 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         : _location?.FileSystemPath ?? _location?.ParsingName;
 
     private bool IsThisPC => Kind == LocationKind.ThisPC;
+    private bool IsNetwork => Kind == LocationKind.Network;
     // recent changes come newest first, by the newer of the modified and created times; clean-up lists biggest first
     private bool KeepsOwnOrder => IsHome || IsThisPC || _location?.IsRecentChanges == true || IsCleanup;
     private SortColumn DefaultSort => KeepsOwnOrder ? SortColumn.Default : SortColumn.Name;
-    private string? DefaultGroup => IsHome || IsThisPC || _location?.IsDuplicates == true || IsFlat ? ColumnCatalog.Section : null;
-    private ViewMode DefaultMode => IsThisPC ? ViewMode.Tiles : ViewMode.Details;
+    private string? DefaultGroup => IsHome || IsThisPC || IsNetwork || _location?.IsDuplicates == true || IsFlat ? ColumnCatalog.Section : null;
+    private ViewMode DefaultMode => IsThisPC || IsNetwork ? ViewMode.Tiles : ViewMode.Details;
 
     private ItemViewModel NewItem(FolderEntry entry) => new(entry) { ImageSize = ViewModes.ImageSize(_viewMode) };
 
@@ -889,7 +896,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         if (_sortColumn == SortColumn.Default && !KeepsOwnOrder) _sortColumn = SortColumn.Name;
         _sortAscending = saved?.Ascending ?? true;
         _groupBy = saved is null ? DefaultGroup : saved.GroupBy;
-        if (_groupBy == ColumnCatalog.Section && !IsHome && !IsThisPC && _location?.IsDuplicates != true && !IsFlat) _groupBy = null;
+        if (_groupBy == ColumnCatalog.Section && !IsHome && !IsThisPC && !IsNetwork && _location?.IsDuplicates != true && !IsFlat) _groupBy = null;
         _columnWidths.Clear();
         List<string>? columns = null;
         if (saved?.Columns is { Count: > 0 } stored)
@@ -1219,11 +1226,12 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     /// </summary>
     private void RequestFolderSizes(IReadOnlyCollection<ItemViewModel> candidates, bool restart = true)
     {
-        if (restart) { _sizesCts?.Cancel(); _sizesPending.Clear(); }
+        if (restart) { _sizesCts?.Cancel(); _sizesPending.Clear(); _folderTotal = null; _folderTotalPending = false; }
         if (!AppSettings.Current.ShowFolderSizes || !FolderSizeService.IsMeasurable(_location?.FileSystemPath)) return;
         // a cancelled source left by a load that never finished would leave these on "…" for good
         if (restart || _sizesCts is null || _sizesCts.IsCancellationRequested) _sizesCts = new CancellationTokenSource();
         var cts = _sizesCts;
+        if (restart && Kind == LocationKind.Folder) _ = RequestFolderTotalAsync(_location!.FileSystemPath!, cts.Token);
         var service = FolderSizeService.Instance;
         var wanted = candidates.Where(i => i.IsFolder && i.Entry.Path is not null).ToHashSet();
         var visible = Items.ToHashSet();
@@ -1308,8 +1316,9 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private void SetSize(ItemViewModel item, long? size)
     {
         item.SetFolderSize(size, false);
-        if (_sizesPending.Remove(item) && _sizesPending.Count == 0 && (_sortColumn == SortColumn.Size || _groupBy == ColumnCatalog.Size))
-            _ = ApplyViewAsync(keepSelection: true);
+        if (!_sizesPending.Remove(item) || _sizesPending.Count > 0) return;
+        if (_sortColumn == SortColumn.Size || _groupBy == ColumnCatalog.Size) _ = ApplyViewAsync(keepSelection: true);
+        else UpdateStatus();
     }
 
     private void OnFolderSizesInvalidated(IReadOnlyCollection<string> paths)
@@ -1317,6 +1326,23 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         if (_isLoading || _location?.FileSystemPath is null) return;
         var stale = _all.Where(i => i.IsFolder && i.Entry.Path is { } p && paths.Any(c => IsSameOrInside(c, p))).ToList();
         if (stale.Count > 0) RequestFolderSizes(stale, restart: false);
+        var folder = _location.FileSystemPath;
+        if (Kind == LocationKind.Folder && _sizesCts is { IsCancellationRequested: false } cts && paths.Any(c => IsSameOrInside(c, folder)))
+            _ = RequestFolderTotalAsync(folder, cts.Token);
+    }
+
+    // The folder's own total, from where its row in the parent got it, so both show the same number: the index
+    // counts what the rows can't (folders only the system can read, protected files that aren't listed)
+    private async Task RequestFolderTotalAsync(string folder, CancellationToken ct)
+    {
+        _folderTotalPending = true;
+        long[]? sizes;
+        try { sizes = await IndexSearch.GetFolderSizesAsync([folder], ct); }
+        catch (Exception) { sizes = null; }
+        if (ct.IsCancellationRequested) return;
+        _folderTotalPending = false;
+        _folderTotal = sizes?[0] >= 0 ? sizes[0] : FolderSizeService.Instance.TryGetCached(folder, out var cached) ? cached : null;
+        UpdateStatus();
     }
 
     private static bool IsSameOrInside(string path, string folder) =>
@@ -1347,6 +1373,11 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             var free = drives.Sum(d => (decimal)d.DriveFree);
             ItemCountText += $" · {ItemViewModel.FormatSizeShort((long)free)} free of {ItemViewModel.FormatSizeShort((long)total)} on {drives.Count} drive{(drives.Count == 1 ? "" : "s")}";
         }
+        else if (Kind == LocationKind.Folder && !_isLoading && Items.Count > 0 && FolderSizeService.IsMeasurable(_location?.FileSystemPath)
+                 && (AppSettings.Current.ShowFolderSizes || !Items.Any(i => i.IsFolder)))
+            ItemCountText += (ListFilter.Length == 0 ? _folderTotal : null) is { } total ? " · " + ItemViewModel.FormatSizeShort(total)
+                : _sizesPending.Count > 0 || _folderTotalPending ? " · measuring size…"
+                : " · " + ItemViewModel.FormatSizeShort(Items.Sum(i => Math.Max(0, i.SortSize)));
         if (!_isLoading && (_location?.IndexResults ?? _location?.RecentResults ?? _location?.FlatResults ?? _location?.CleanupResults) is { } found)
         {
             if (found.Truncated)
@@ -1425,5 +1456,10 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         _watch?.Dispose();
         _driveTimer?.Stop();
         _partner?.Dispose();
+    }
+
+    private sealed class Both(IDisposable? first, IDisposable second) : IDisposable
+    {
+        public void Dispose() { first?.Dispose(); second.Dispose(); }
     }
 }

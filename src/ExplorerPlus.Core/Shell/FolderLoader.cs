@@ -46,6 +46,8 @@ public static class FolderLoader
                 ct, TaskCreationOptions.LongRunning, TaskScheduler.Default)
             : location.IsThisPC
             ? StaWorkerPool.Enumeration.Run(() => Produce(ThisPc.Arrange(ShellFolderEnumerator.Enumerate(location.Pidl, ct)), channel.Writer, ct), ct)
+            : location.IsNetwork
+            ? NetworkFolder.Worker.Run(() => Produce(NetworkFolder.Enumerate(location.Pidl, ct), channel.Writer, ct), ct)
             : StaWorkerPool.Enumeration.Run(() => Produce(ShellFolderEnumerator.Enumerate(location.Pidl, ct), channel.Writer, ct), ct);
 
         _ = producer.ContinueWith(t => channel.Writer.TryComplete(t.Exception?.GetBaseException()), TaskScheduler.Default);

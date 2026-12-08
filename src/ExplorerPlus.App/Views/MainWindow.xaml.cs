@@ -144,6 +144,12 @@ public partial class MainWindow : Window
         using (var native = item.ToNative()) path = ShellNative.GetName(native.Ptr, SIGDN.FILESYSPATH);
         Dispatcher.InvokeAsync(() =>
         {
+            if (_pendingBrowse is { } pending && path is not null &&
+                string.Equals(Path.GetDirectoryName(path.TrimEnd('\\')), pending.Folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            {
+                _pendingBrowse = pending with { Select = path };
+                return;
+            }
             Tab?.SelectFromShell(item, path,
                 add: (flags & ShellWindowClass.SVSI_DESELECTOTHERS) == 0,
                 rename: (flags & ShellWindowClass.SVSI_EDIT) == ShellWindowClass.SVSI_EDIT);
@@ -164,11 +170,29 @@ public partial class MainWindow : Window
                 else if (target is not null)
                 {
                     var location = await ShellLocation.FromPidlAsync(target);
-                    await ViewModel.NavigateAsync(location, (flags & ShellWindowClass.SBSP_NEWBROWSER) != 0 ? OpenTarget.NewTab : OpenTarget.Here);
+                    await OpenFromOtherAppAsync(location.FileSystemPath ?? location.ParsingName);
                 }
             }
             catch { }
         });
+    }
+
+    private sealed record PendingBrowse(string Folder, string? Select);
+
+    private PendingBrowse? _pendingBrowse;
+
+    // another app moving this window somewhere: a tab that already shows the folder, or a new window, never the
+    // tab you're in; the shell often asks to select a file right after, so that waits a moment
+    private async Task OpenFromOtherAppAsync(string folder)
+    {
+        _pendingBrowse = new PendingBrowse(folder, null);
+        await Task.Delay(300);
+        if (_pendingBrowse is not { } pending || pending.Folder != folder) return;
+        _pendingBrowse = null;
+        if (App.RevealOpenTab(folder, pending.Select)) return;
+        var window = new MainWindow([folder], pending.Select);
+        window.Show();
+        window.BringToFront();
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)

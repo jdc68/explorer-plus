@@ -252,6 +252,7 @@ public static class PropertyKeys
     public static PROPERTYKEY Size => new(Storage, 12);
     public static PROPERTYKEY DateModified => new(Storage, 14);
     public static PROPERTYKEY ItemTypeText => new(Storage, 4);
+    public static PROPERTYKEY Category => new(new Guid("d5cdd502-2e9c-101b-9397-08002b2cf9ae"), 2);
     // Volume capacity/free space (PKEY_Capacity, PKEY_FreeSpace)
     public static PROPERTYKEY Capacity => new(new Guid("9b174b35-40ff-11d2-a27e-00c04fc30871"), 3);
     public static PROPERTYKEY FreeSpace => new(new Guid("9b174b35-40ff-11d2-a27e-00c04fc30871"), 2);
