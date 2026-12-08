@@ -31,6 +31,37 @@ public class ContextMenuTests : IDisposable
     }
 
     [Fact]
+    public async Task Kept_menus_are_one_per_kind_at_most_eight_and_hold_no_file()
+    {
+        var files = Enumerable.Range(0, 10).Select(i => Path.Combine(_root, $"f{i}.e{i}")).ToList();
+        foreach (var f in files) File.WriteAllText(f, "x");
+
+        var counts = await StaWorkerPool.General.Run(() =>
+        {
+            ShellContextMenu.ReleaseKept();
+            void Keep(string path, string key)
+            {
+                using var menu = ShellContextMenu.ForItems([ShellNative.Parse(path)], IntPtr.Zero, _root)!;
+                menu.Prepare(false, null);
+                menu.Keep(key);
+            }
+            Keep(files[0], "e0");
+            Keep(files[0], "e0");
+            var sameKind = ShellContextMenu.KeptCount;
+            for (var i = 1; i < files.Count; i++) Keep(files[i], $"e{i}");
+            var many = ShellContextMenu.KeptCount;
+            return (sameKind, many);
+        });
+
+        Assert.Equal(1, counts.sameKind);
+        Assert.Equal(8, counts.many);
+        foreach (var f in files) File.Move(f, f + ".moved");
+        foreach (var f in files) File.Delete(f + ".moved");
+        await StaWorkerPool.General.Run(() => { ShellContextMenu.ReleaseKept(); return true; });
+        Assert.Equal(0, ShellContextMenu.KeptCount);
+    }
+
+    [Fact]
     public async Task Drag_data_object_builds_for_several_files()
     {
         var a = Path.Combine(_root, "a.txt");

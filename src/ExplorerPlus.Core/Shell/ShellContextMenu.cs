@@ -125,6 +125,38 @@ public sealed class ShellContextMenu : IDisposable
         }, "MenuWarmUp");
     }
 
+    private const int KeptLimit = 8;
+    private static readonly List<(string Key, ShellContextMenu Menu)> Kept = [];
+
+    internal static int KeptCount { get { lock (Kept) return Kept.Count; } }
+
+    // a held menu holds its handlers, so their own processes don't exit after a minute idle and start again (I35)
+    public void Keep(string key)
+    {
+        if (_menu is null) return;
+        var kept = new ShellContextMenu(_menu, null);
+        _menu = null;
+        _menu2 = null;
+        _menu3 = null;
+        ShellContextMenu? dropped = null, oldest = null;
+        lock (Kept)
+        {
+            var i = Kept.FindIndex(k => k.Key == key);
+            if (i >= 0) { dropped = Kept[i].Menu; Kept.RemoveAt(i); }
+            Kept.Add((key, kept));
+            if (Kept.Count > KeptLimit) { oldest = Kept[0].Menu; Kept.RemoveAt(0); }
+        }
+        dropped?.Dispose();
+        oldest?.Dispose();
+    }
+
+    public static void ReleaseKept()
+    {
+        List<(string Key, ShellContextMenu Menu)> all;
+        lock (Kept) { all = [.. Kept]; Kept.Clear(); }
+        foreach (var (_, menu) in all) menu.Dispose();
+    }
+
     // builds the shell part ahead of Show, while the mouse button is still down
     public void Prepare(bool extended, Func<string?, string, bool>? hide)
     {

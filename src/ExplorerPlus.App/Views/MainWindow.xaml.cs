@@ -1196,6 +1196,8 @@ public partial class MainWindow : Window
         IReadOnlyCollection<string> intercept = browsable.Count == items.Count ? FolderVerbs : FileVerbs;
         if (items.All(i => i.Entry.Path is not null)) intercept = intercept.Concat(DeleteVerb).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var result = menu.Show(_hwnd, x, y, custom, intercept, extended: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), hide: MenuFilter);
+        if (IsOnFixedDrive(location?.FileSystemPath))
+            menu.Keep(string.Join("|", items.Select(i => i.IsFolder ? "<folder>" : i.Entry.Extension.ToLowerInvariant()).Distinct().Order()));
         _ = HandleItemsMenuResult(result, items);
     }
 
@@ -1394,6 +1396,11 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
+    // a held menu must never be what keeps a stick or a share from going away
+    private static bool IsOnFixedDrive(string? path) =>
+        path is not null && !path.StartsWith(@"\\", StringComparison.Ordinal) && Path.GetPathRoot(path) is { Length: > 0 } root
+        && DriveService.KindOf(root) == DriveKind.Fixed;
+
     private void ShowBackgroundMenu(int x, int y)
     {
         if (Tab is not { Location: { } location } tab) return;
@@ -1426,6 +1433,7 @@ public partial class MainWindow : Window
 
         var result = menu.Show(_hwnd, x, y, custom, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "paste" },
             extended: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), hide: MenuFilter);
+        if (IsOnFixedDrive(location.FileSystemPath)) menu.Keep("background");
 
         switch (result.Kind)
         {

@@ -118,6 +118,7 @@ public partial class App : Application
     private static void GoIdle()
     {
         FolderSizeWatcher.SetActive(false);
+        ShellContextMenu.ReleaseKept(); // lets the menus' own processes exit, so updates to those apps aren't held up
         Current.Dispatcher.BeginInvoke(Background.Trim, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 

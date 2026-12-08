@@ -4,11 +4,11 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 ## Status (18 Nov 2026)
 
-- **Now:** I35, the first menu after idle.
-- **Next, in order** (the loose ends turned into steps, 8 Dec 2026, at the user's request): I36 lighter rows and the working set, I37 disk usage charts for screen readers.
+- **Now:** I36, lighter rows and the working set.
+- **Next, in order** (the loose ends turned into steps, 8 Dec 2026, at the user's request): I37 disk usage charts for screen readers.
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
@@ -144,10 +144,6 @@ From the 14 Nov 2026 brainstorm, in the order chosen with the user (not GitHub i
 
 I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 2026 (the user asked to tackle them one by one): bugs first, then the release flake, accessibility, the missing live updates, and the performance work last, since it is the biggest.
 
-**I35: the first item menu after a minute idle [I15].**
-- About 700 ms, because the packaged verbs' hosts (`dllhost`) exit after a minute and start again.
-- Decide with the user: keeping them alive (a held reference, or warming again every minute) keeps five other processes running.
-
 **I36: lighter rows and the working set [I15].**
 - Fewer objects per item (a full-path string per `FolderEntry` plus an `ItemViewModel`) and lighter rows, for large folders' first rows and their GC pauses; the working set is over its target. Measure with `installer/perf.ps1` before and after.
 - Fewer elements per row also cut the UI Automation updates after each layout, which I34 found happen on every Windows desktop, not just this machine.
@@ -184,6 +180,7 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
   - Grouping by the pictures' Date column, and editing view-rule extensions in Settings [I3].
   - Smooth scrolling with a precision touchpad and with a free-spinning or high-resolution wheel [I10].
   - Thumbnails, icons, selection, rename and drag in icon views and List view after scrolling far (rows are reused since I33) [I33].
+  - The first item and background menu after a few minutes idle, in the installed app: as fast as the second; and the menus' `dllhost` processes gone a minute after the last window closes [I35].
   - Folder sizes and the status bar's total following changes deep inside an open folder, and a drive root sorted by size while files change (no jumping rows) [I29].
 - **Files and menus:**
   - Office and PDF preview handlers, and undoing a delete by hand [M2].
@@ -284,7 +281,7 @@ WinUI 3 is the stack Microsoft is still fixing for Explorer, and the Files app s
 | Cold start to usable window | < 400 ms | **1.22 s** to Home's first rows (window 1.07 s), median of 5, file cache warm; **0.63 s** to the first rows when it runs in the background (from the second launch) |
 | Open local folder, first rows | < 50 ms | **82 ms** for 10,000 files, full list 107 ms (170 ms for both on 15 Nov); the enumeration alone is 13 ms (test) |
 | 100,000-file folder fully listed | < 1.5 s, UI responsive throughout | 0.38 s (first rows 117 ms); longest UI stall **128 ms**, one stall over 50 ms per load (0.56 s and 3–4 stalls of up to 190 ms on 15 Nov) |
-| Right-click menu (own) | < 30 ms | **67 ms** median to build on a .txt file, **132 ms** the first time (1.3 s before the warm-up). The build starts on button down, so after a normal click it shows 5–26 ms after release. The shell's own cost varies: 190 ms median that morning |
+| Right-click menu (own) | < 30 ms | **67 ms** median to build on a .txt file, **132 ms** the first time (1.3 s before the warm-up). The build starts on button down, so after a normal click it shows 5–26 ms after release. The shell's own cost varies: 190 ms median that morning. After a minute idle (8 Dec 2026, I35, with fewer packaged entries installed): 154–338 ms before I35, 42–57 ms since |
 | Type-to-filter, 10k items | < 16 ms per keystroke | **41 ms** to the frame, the UI busy for **61 ms** median (96 ms worst of 10; 16 ms when nothing matches). On 15 Nov: 78 ms to the frame and about 200 ms busy |
 | Scrolling, 10k items (Details) | - | page step 44 ms, a tenth of a page 15 ms, each until the UI is idle (no smooth-scrolling animation) |
 | Scrolling, 10k items (List view; 8 Dec 2026, I33, `EXPLORERPLUS_PERF_MODE=list`) | - | a column (one wheel notch) 32 ms median, 65 ms worst of 40 (61 / 126 ms before I33); a tenth of a column 15.5 ms median, each until the UI is idle |
