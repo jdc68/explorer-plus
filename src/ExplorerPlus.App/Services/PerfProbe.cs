@@ -127,6 +127,9 @@ public static class PerfProbe
         var samples = new List<object>();
         for (var i = 0; i < 6; i++) samples.AddRange(await MeasureFilterAsync(window, tab, pause: 100));
         result["filter10k"] = samples;
+        var refine = new List<object>();
+        for (var i = 0; i < 6; i++) refine.AddRange(await MeasureFilterAsync(window, tab, ["5", "55", "555", "55", "5", ""], pause: 100));
+        result["refine10k"] = refine;
         result["scroll10k"] = await window.MeasureScrollAsync();
     }
 
@@ -143,20 +146,25 @@ public static class PerfProbe
     {
         var samples = new List<object>();
         foreach (var text in new[] { "7", "q", ".", "3", "z" })
+            samples.AddRange(await MeasureFilterAsync(window, tab, [text, ""], pause));
+        return samples;
+    }
+
+    private static async Task<List<object>> MeasureFilterAsync(MainWindow window, TabViewModel tab, string[] typing, int pause)
+    {
+        var samples = new List<object>();
+        foreach (var typed in typing)
         {
-            foreach (var typed in new[] { text, "" })
-            {
-                var changed = ItemsReset(tab);
-                var watch = Stopwatch.StartNew();
-                window.SetFilterBoxText(typed);
-                await WithTimeout(changed, 5);
-                await Rendered();
-                var ms = watch.Elapsed.TotalMilliseconds;
-                // cache rows and UI Automation updates come after the first frame
-                await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-                samples.Add(new { text = typed, ms, busyMs = watch.Elapsed.TotalMilliseconds, shown = tab.Items.Count });
-                await Task.Delay(pause);
-            }
+            var changed = ViewApplied(tab);
+            var watch = Stopwatch.StartNew();
+            window.SetFilterBoxText(typed);
+            await WithTimeout(changed, 5);
+            await Rendered();
+            var ms = watch.Elapsed.TotalMilliseconds;
+            // cache rows and UI Automation updates come after the first frame
+            await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            samples.Add(new { text = typed, ms, busyMs = watch.Elapsed.TotalMilliseconds, shown = tab.Items.Count });
+            await Task.Delay(pause);
         }
         return samples;
     }
@@ -238,6 +246,21 @@ public static class PerfProbe
             done.TrySetResult();
         };
         tab.Items.CollectionChanged += handler;
+        return done.Task;
+    }
+
+    // a filter that leaves the same items doesn't reset the list (I29), so this waits for the apply itself
+    private static Task ViewApplied(TabViewModel tab)
+    {
+        var done = new TaskCompletionSource();
+        PropertyChangedEventHandler? handler = null;
+        handler = (_, e) =>
+        {
+            if (e.PropertyName != nameof(TabViewModel.ShowEmptyMessage)) return;
+            tab.PropertyChanged -= handler;
+            done.TrySetResult();
+        };
+        tab.PropertyChanged += handler;
         return done.Task;
     }
 

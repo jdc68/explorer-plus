@@ -286,14 +286,17 @@ public class ViewTests
             var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(list);
             var children = peer.GetChildren();
             Assert.IsType<System.Windows.Automation.Peers.GridViewHeaderRowPresenterAutomationPeer>(children[0]);
-            var rows = children.OfType<System.Windows.Automation.Peers.GridViewItemAutomationPeer>().ToList();
+            var rows = children.OfType<System.Windows.Automation.Peers.ItemAutomationPeer>().ToList();
             Assert.InRange(rows.Count, 5, 40);
             Assert.Equal("item 0", rows[0].GetAutomationId());
-            Assert.NotEmpty(rows[0].GetChildren()); // the cells
+            Assert.NotNull(rows[0].GetPattern(System.Windows.Automation.Peers.PatternInterface.SelectionItem));
+            // cells only while a screen reader runs (I36)
+            if (Interop.User32.IsScreenReaderOn()) Assert.NotEmpty(rows[0].GetChildren());
+            else Assert.Null(rows[0].GetChildren());
 
             list.ScrollIntoView(items[^1]);
             PumpFor(TimeSpan.FromMilliseconds(100));
-            rows = peer.GetChildren().OfType<System.Windows.Automation.Peers.GridViewItemAutomationPeer>().ToList();
+            rows = peer.GetChildren().OfType<System.Windows.Automation.Peers.ItemAutomationPeer>().ToList();
             Assert.InRange(rows.Count, 5, 40);
             Assert.Equal("item 9999", rows[^1].GetAutomationId());
         }
@@ -349,6 +352,36 @@ public class ViewTests
             if (FindChild<T>(child) is { } deeper) return deeper;
         }
         return null;
+    }
+
+    [Theory]
+    [InlineData("narrow", false)]
+    [InlineData("widen", false)]
+    [InlineData("both", false)]
+    [InlineData("reorder", true)]
+    [InlineData("many", true)]
+    public void Update_reaches_the_target_with_single_changes_or_one_reset(string change, bool reset)
+    {
+        var all = Enumerable.Range(0, 3000).Select(i => $"item {i}").ToList();
+        var start = change == "widen" ? all.Where((_, i) => i % 3 == 0).ToList() : all;
+        var target = change switch
+        {
+            "narrow" => all.Where((_, i) => i % 5 != 0).ToList(),
+            "widen" => all,
+            "both" => start.Where((_, i) => i % 7 != 0).Append("new at the end").Prepend("new at the start").ToList(),
+            "reorder" => Enumerable.Reverse(all).ToList(),
+            _ => all.Take(10).ToList(),
+        };
+        var items = new RangeObservableCollection<string>();
+        items.ReplaceAll(start);
+        var actions = new List<System.Collections.Specialized.NotifyCollectionChangedAction>();
+        items.CollectionChanged += (_, e) => actions.Add(e.Action);
+
+        items.Update(target, 2000);
+
+        Assert.Equal(target, items);
+        Assert.Equal(reset, actions.Contains(System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+        if (reset) Assert.Single(actions);
     }
 
     [Fact]

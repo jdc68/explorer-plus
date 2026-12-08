@@ -49,4 +49,36 @@ public sealed class RangeObservableCollection<T> : ObservableCollection<T>
         OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
         OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
     }
+
+    // a reset rebuilds every row; when few items come or go, the rows that stay keep theirs (I36)
+    public void Update(IReadOnlyList<T> target, int limit)
+    {
+        var wanted = new HashSet<T>(target);
+        var had = new HashSet<T>(Items);
+        var removed = Items.Count(i => !wanted.Contains(i));
+        var added = target.Count - (Items.Count - removed);
+        if (removed + added > limit || !SameOrder(target, wanted, had))
+        {
+            ReplaceAll(target);
+            return;
+        }
+        for (var i = Count - 1; i >= 0; i--)
+            if (!wanted.Contains(this[i])) RemoveAt(i);
+        for (var j = 0; j < target.Count; j++)
+            if (j >= Count || !EqualityComparer<T>.Default.Equals(this[j], target[j])) Insert(j, target[j]);
+    }
+
+    // the items that stay must keep their order, or inserting alone can't reach the target
+    private bool SameOrder(IReadOnlyList<T> target, HashSet<T> wanted, HashSet<T> had)
+    {
+        var n = 0;
+        foreach (var item in Items)
+        {
+            if (!wanted.Contains(item)) continue;
+            while (n < target.Count && !had.Contains(target[n])) n++;
+            if (n == target.Count || !EqualityComparer<T>.Default.Equals(target[n], item)) return false;
+            n++;
+        }
+        return true;
+    }
 }

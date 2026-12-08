@@ -706,6 +706,9 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Filters, groups and sorts the full list (off the UI thread for big folders) and publishes it.</summary>
+    // past this many items coming or going, one reset is cheaper than single changes
+    private const int SingleChangeLimit = 2000;
+
     public async Task ApplyViewAsync(bool keepSelection, IReadOnlyList<ItemViewModel>? select = null, bool filterOnly = false)
     {
         var version = ++_viewVersion;
@@ -761,7 +764,8 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         _sortedKey = key;
 
         // rows that didn't move aren't rebuilt; group headers change only through a reset (I29)
-        if (groupBy is not null || !Items.SequenceEqual(result)) Items.ReplaceAll(result);
+        if (groupBy is not null) Items.ReplaceAll(result);
+        else if (!Items.SequenceEqual(result)) Items.Update(result, SingleChangeLimit);
         OnPropertyChanged(nameof(ShowEmptyMessage));
         UpdateStatus();
         if (toSelect is { Count: > 0 }) SelectionRequested?.Invoke(toSelect);

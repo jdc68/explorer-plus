@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ExplorerPlus.Interop;
 
 namespace ExplorerPlus.App.Views;
 
@@ -60,16 +61,34 @@ public sealed class FileListView : ListView
         return null;
     }
 
+    // the MSAA bridge makes WPF raise events for every element in every row after each layout, half of a
+    // filter keystroke; rows keep their name, path and selection, and their cells are there for screen readers (I36)
+    private sealed class RowPeer(object item, SelectorAutomationPeer owner) : ListBoxItemAutomationPeer(item, owner)
+    {
+        protected override List<AutomationPeer>? GetChildrenCore() => null;
+    }
+
     private sealed class RealizedItemsPeer(FileListView owner) : ListViewAutomationPeer(owner)
     {
         private Dictionary<object, AutomationPeer> _peers = new(ReferenceEqualityComparer.Instance);
         private Panel? _host;
 
+        private bool _cells;
+
         public void SetViewPeer(IViewAutomationPeer peer) => ViewAutomationPeer = peer;
+
+        protected override ItemAutomationPeer CreateItemAutomationPeer(object item) =>
+            _cells ? base.CreateItemAutomationPeer(item) : new RowPeer(item, this);
 
         protected override List<AutomationPeer>? GetChildrenCore()
         {
             if (owner.IsGrouping) return base.GetChildrenCore();
+            var cells = User32.IsScreenReaderOn();
+            if (cells != _cells)
+            {
+                _cells = cells;
+                _peers.Clear();
+            }
             if (_host is null || ItemsControl.GetItemsOwner(_host) != owner) _host = owner.FindItemsHost();
 
             var generator = owner.ItemContainerGenerator;

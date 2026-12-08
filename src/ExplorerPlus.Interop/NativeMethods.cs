@@ -197,6 +197,15 @@ public static class User32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetCursorPos(out POINT lpPoint);
 
+    public const uint SPI_GETSCREENREADER = 0x0046;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, [MarshalAs(UnmanagedType.Bool)] out bool pvParam, uint fWinIni);
+
+    // set by Narrator, NVDA, JAWS and other screen readers while they run
+    public static bool IsScreenReaderOn() => SystemParametersInfoW(SPI_GETSCREENREADER, 0, out var on, 0) && on;
+
     [DllImport("user32.dll")]
     public static extern IntPtr WindowFromPoint(POINT point);
 

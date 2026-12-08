@@ -4,11 +4,10 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 ## Status (18 Nov 2026)
 
-- **Now:** I36, lighter rows and the working set.
-- **Next, in order** (the loose ends turned into steps, 8 Dec 2026, at the user's request): I37 disk usage charts for screen readers.
+- **Now:** I37, disk usage charts for screen readers (the last of the loose ends turned into steps on 8 Dec 2026).
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
@@ -102,7 +101,7 @@ Speed comes from a hybrid:
 - **Favourites become local "Starred" items** (M3): files and folders, a sidebar section and a Home row, toggled with a star or `Ctrl+D`, stored locally.
 - **Folder sizes always visible** (M2): computed in the background for visible folders at low I/O priority, cached, and invalidated by change notifications. A later milestone moves this to the MFT/USN index.
 - **Closing a window closes its tabs** (13 Nov 2026): Explorer+ keeps running in the background so it opens fast, but the next window starts at the start location instead of reopening last time's tabs. "Reopen the tabs from last time" is opt-in (off by default; settings files from older versions are switched off once through `AppSettings.Format`).
-- **Works with HoverPreview** (the user's own hover-to-preview tool, `E:\Programming\Previewer`): file-list items expose their full path as the UI Automation `AutomationId`, which HoverPreview reads instead of looking up the folder through `IShellWindows` (Explorer+ isn't in that list). Keep that `AutomationId` on both item styles.
+- **Works with HoverPreview** (the user's own hover-to-preview tool, `E:\Programming\Previewer`): file-list items expose their full path as the UI Automation `AutomationId`, which HoverPreview reads instead of looking up the folder through `IShellWindows` (Explorer+ isn't in that list). Keep that `AutomationId` on both item styles. Since I36 a row has no child elements in UI Automation unless a screen reader runs (`SPI_GETSCREENREADER`), so `ElementFromPoint` lands on the row itself.
 - **The built-in hover preview covers Explorer+'s own lists only** (16 Nov 2026, I13): no previews over File Explorer or the desktop; HoverPreview keeps doing those. While "Preview on hover" is on, every Explorer+ main window carries the window property `ExplorerPlus.HoverPreview` (`SetProp`), and HoverPreview skips windows that have it, so there are never two popups. Keep the property's name as it is: the tool checks it.
 - **The installed copy is always the latest build**: every `installer/build.ps1` run without `-Version` bumps the patch version above both `Directory.Build.props` and the installed copy, and the MSI allows same-version upgrades, so installing always replaces the old copy. After changing the app, rebuild and install with `-Install` (`-NoStart` from a Claude session); it fails unless exactly one Explorer+ is installed, at the new version, with the files just published.
 - **A GitHub release for every version** (13 Nov 2026, replacing "only on request" from I7): each version committed with a change is published as a release with its MSI, by `installer/build.ps1 -Release -Yes` after the push. Versions that were only built or installed, and never committed, get none.
@@ -144,11 +143,6 @@ From the 14 Nov 2026 brainstorm, in the order chosen with the user (not GitHub i
 
 I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 2026 (the user asked to tackle them one by one): bugs first, then the release flake, accessibility, the missing live updates, and the performance work last, since it is the biggest.
 
-**I36: lighter rows and the working set [I15].**
-- Fewer objects per item (a full-path string per `FolderEntry` plus an `ItemViewModel`) and lighter rows, for large folders' first rows and their GC pauses; the working set is over its target. Measure with `installer/perf.ps1` before and after.
-- Fewer elements per row also cut the UI Automation updates after each layout, which I34 found happen on every Windows desktop, not just this machine.
-- Dropping the details view's cell peers (about 15 ms a keystroke) stays out: screen readers would lose the columns. Our own instant menu with lazily loaded shell entries (section 1) is a separate step if the user wants it.
-
 **I37: disk usage charts for screen readers [I20].**
 - The treemap and sunburst are drawn by hand and have no UI Automation peer; the list beside them is the accessible way in. Give the charts peers whose children are the cells (name, size, share).
 
@@ -170,7 +164,7 @@ I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 
 Gathered from the finished steps; the step in brackets has the details in HISTORY.md. Strike an item when it has been tried, and turn what fails into a fix or a step.
 - **Windows integration.** These only work from an Explorer+ started normally, not from the Claude desktop app (see the MSIX note in CLAUDE.md).
   - Folder links from other apps, Win+E, VS Code "Show in folder" and Office "Open file location", and uninstalling with the default file manager on [M4].
-  - The taskbar progress, `Ctrl+N` and a Narrator pass [M4], including the toolbar and status toggles and the check boxes of Batch rename and Compare [I31].
+  - The taskbar progress, `Ctrl+N` and a Narrator pass [M4], including the toolbar and status toggles and the check boxes of Batch rename and Compare [I31], and the Details columns read cell by cell (cells are there only while a screen reader runs) [I36].
   - The new icon in the Start menu and in installed apps [I1].
   - A real app's "Show in folder" when the folder is open in a background tab or a right pane: it should switch to it, not open a new tab [I25].
   - A real app's "Show in folder" for a folder that isn't open: a new window, the active tab left alone [I26].
@@ -221,7 +215,7 @@ Known gaps left on purpose, by design or until the user decides. The others beca
 - **Releases:** release notes are the commit subjects (writing them by hand is undecided), and submitting the winget manifests to winget-pkgs is still done by hand [I7].
 - **Clean up:** no one-click "delete all" (as planned), and old files go by the newer of the modified and created times, since the index has no last-access time [I18].
 - **Shelf** items are paths only, so things without one (inside a zip, on a phone, a mail attachment that offers only file contents) can't go on it [I21].
-- **Details view cell peers** stay, though dropping them would save about 15 ms a keystroke: screen readers would lose the columns [I15].
+- **Lighter items and rows** weren't built: an item is about 450–550 bytes in four objects, but a keystroke and a load are WPF's row building and UI Automation, and stripping the Name cell to its icon and text saved only about 5% of a keystroke. The idle working set (199 MB, 20 MB of it managed) is native; the menu warm-up's shell extensions are its biggest part we control [I36].
 - **Our own instant item menu** with lazily loaded shell entries (section 1), the way to the menu's 30 ms target, isn't planned [I15].
 
 ## 7. Architecture
@@ -276,18 +270,18 @@ WinUI 3 is the stack Microsoft is still fixing for Explorer, and the Files app s
 
 ## 8. Performance budget (measured by hand with `installer/perf.ps1`)
 
-| Scenario | Target | Measured 16 Nov 2026 (I15) |
+| Scenario | Target | Measured 8 Dec 2026 (I36, 0.1.57; 16 Nov, I15, in brackets) |
 |---|---|---|
-| Cold start to usable window | < 400 ms | **1.22 s** to Home's first rows (window 1.07 s), median of 5, file cache warm; **0.63 s** to the first rows when it runs in the background (from the second launch) |
-| Open local folder, first rows | < 50 ms | **82 ms** for 10,000 files, full list 107 ms (170 ms for both on 15 Nov); the enumeration alone is 13 ms (test) |
-| 100,000-file folder fully listed | < 1.5 s, UI responsive throughout | 0.38 s (first rows 117 ms); longest UI stall **128 ms**, one stall over 50 ms per load (0.56 s and 3–4 stalls of up to 190 ms on 15 Nov) |
-| Right-click menu (own) | < 30 ms | **67 ms** median to build on a .txt file, **132 ms** the first time (1.3 s before the warm-up). The build starts on button down, so after a normal click it shows 5–26 ms after release. The shell's own cost varies: 190 ms median that morning. After a minute idle (8 Dec 2026, I35, with fewer packaged entries installed): 154–338 ms before I35, 42–57 ms since |
-| Type-to-filter, 10k items | < 16 ms per keystroke | **41 ms** to the frame, the UI busy for **61 ms** median (96 ms worst of 10; 16 ms when nothing matches). On 15 Nov: 78 ms to the frame and about 200 ms busy |
-| Scrolling, 10k items (Details) | - | page step 44 ms, a tenth of a page 15 ms, each until the UI is idle (no smooth-scrolling animation) |
-| Scrolling, 10k items (List view; 8 Dec 2026, I33, `EXPLORERPLUS_PERF_MODE=list`) | - | a column (one wheel notch) 32 ms median, 65 ms worst of 40 (61 / 126 ms before I33); a tenth of a column 15.5 ms median, each until the UI is idle |
-| Idle memory, 3 tabs | < 150 MB | **207 MB** working set, 133 MB private (Home, C:\Windows, System32); 1 tab: 202 MB / 128 MB. With the menu warm-up the shell extensions are loaded by then (178 / 116 MB without it; 198 / 135 MB on 15 Nov) |
+| Cold start to usable window | < 400 ms | **1.25 s** to Home's first rows (window 1.09 s), median of 5, file cache warm; **0.65 s** to the first rows when it runs in the background (from the second launch) [1.22 s, 0.63 s] |
+| Open local folder, first rows | < 50 ms | **69 ms** for 10,000 files, full list 87 ms [82 / 107 ms]; the enumeration alone is 13 ms (test) |
+| 100,000-file folder fully listed | < 1.5 s, UI responsive throughout | 0.36 s (first rows 83 ms); longest UI stall **129 ms** [0.38 s, 117 ms, 128 ms]; 55–95 ms of GC pauses per load |
+| Right-click menu (own) | < 30 ms | **45 ms** median to build on a .txt file, **186 ms** the first time [67 / 132 ms]. The build starts on button down, so after a normal click it shows a few ms after release. After a minute idle: 154–338 ms before I35, 42–57 ms since |
+| Type-to-filter, 10k items | < 16 ms per keystroke | **22 ms** to the frame, the UI busy for **32 ms** median (108 ms worst of 10) [41 / 61 ms; 46 / 60 ms the morning of 8 Dec]. Refining a filter ("5", "55", "555" and back, `EXPLORERPLUS_PERF_MODE=filter`): 34 ms busy median [69.5 ms] |
+| Scrolling, 10k items (Details) | - | page step 23 ms, a tenth of a page 16 ms, each until the UI is idle (no smooth-scrolling animation) [44 / 15 ms] |
+| Scrolling, 10k items (List view; I33, `EXPLORERPLUS_PERF_MODE=list`) | - | a column (one wheel notch) 32 ms median, 65 ms worst of 40 (61 / 126 ms before I33); a tenth of a column 15.5 ms median, each until the UI is idle |
+| Idle memory, 3 tabs | < 150 MB | **205 MB** working set, 122 MB private (Home, C:\Windows, System32); 1 tab: 199 / 121 MB [207 / 133 MB]. The managed heap is about 20 MB of it; the rest is native (WPF's rendering, the shell extensions the menu warm-up loads, the runtime), so items aren't the lever (I36) |
 
-Machine: Ryzen 7 5800X, 16 logical processors, x64 ReadyToRun build of 0.1.27 with the I15 fixes, scratch files on E:. A later run the same afternoon (16 Nov, 15:43, with the menu, load and start changes above) ran with OBS, FL Studio and Chrome Remote Desktop open (about 29% CPU) and the shell's menu slower for every program (about 180 ms): cold start 1.17 s (window 1.04 s), 10,000 files 117 ms, 100,000 files 0.38 s with a 163 ms stall, menu 188 ms median (720 ms the first time, after a minute idle), filter 48 ms to the frame and 60 ms busy, memory 201 / 119 MB with 3 tabs. Compare runs only on a quiet machine. Measured with `installer/perf.ps1` (by hand; the app measures itself through `Services/PerfProbe` when `EXPLORERPLUS_PERF` is set, results in `artifacts/perf/`). Bold rows are over target. "Busy" is the time until the UI thread is idle again; "to the frame" is the first frame with the new rows.
+Machine: Ryzen 7 5800X, 16 logical processors, x64 ReadyToRun build (0.1.57 on 8 Dec, 0.1.27 with the I15 fixes on 16 Nov), scratch files on E:. A later run the same afternoon (16 Nov, 15:43, with the menu, load and start changes above) ran with OBS, FL Studio and Chrome Remote Desktop open (about 29% CPU) and the shell's menu slower for every program (about 180 ms): cold start 1.17 s (window 1.04 s), 10,000 files 117 ms, 100,000 files 0.38 s with a 163 ms stall, menu 188 ms median (720 ms the first time, after a minute idle), filter 48 ms to the frame and 60 ms busy, memory 201 / 119 MB with 3 tabs. Compare runs only on a quiet machine. Measured with `installer/perf.ps1` (by hand; the app measures itself through `Services/PerfProbe` when `EXPLORERPLUS_PERF` is set, results in `artifacts/perf/`). Bold rows are over target. "Busy" is the time until the UI thread is idle again; "to the frame" is the first frame with the new rows.
 
 ## Sources
 - [Windows Latest — File Explorer finally getting faster in 2026](https://www.windowslatest.com/2026/03/30/windows-11-file-explorer-is-finally-getting-faster-in-2026-but-its-been-slower-than-windows-10-for-years)
