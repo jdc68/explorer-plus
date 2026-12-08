@@ -37,6 +37,7 @@ public static class PerfProbe
             if (Mode == "filter") await MeasureFilterOnlyAsync(window, result);
             if (Mode == "menu") await MeasureMenusAsync(window, result, 15);
             if (Mode == "load") await MeasureLoadsAsync(window, result, 5);
+            if (Mode == "list") await MeasureListAsync(window, result);
         }
         catch (Exception ex) { result["error"] = ex.ToString(); }
 
@@ -127,6 +128,15 @@ public static class PerfProbe
         for (var i = 0; i < 6; i++) samples.AddRange(await MeasureFilterAsync(window, tab, pause: 100));
         result["filter10k"] = samples;
         result["scroll10k"] = await window.MeasureScrollAsync();
+    }
+
+    private static async Task MeasureListAsync(MainWindow window, Dictionary<string, object?> result)
+    {
+        var tab = window.PerfTab!;
+        await Navigate(tab, await Resolve(Path.Combine(Root!, "10k")));
+        tab.SetViewMode(ViewMode.List);
+        await Task.Delay(2000);
+        result["listScroll10k"] = await window.MeasureListScrollAsync();
     }
 
     private static async Task<List<object>> MeasureFilterAsync(MainWindow window, TabViewModel tab, int pause = 500)

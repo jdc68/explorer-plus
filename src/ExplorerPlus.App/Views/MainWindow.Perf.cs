@@ -74,6 +74,30 @@ public partial class MainWindow
         return new { pages, wheel };
     }
 
+    // List view scrolls sideways, a column (a wheel notch) or a tenth of one (a smooth scrolling frame) at a time
+    internal async Task<object> MeasureListScrollAsync()
+    {
+        if (FindDescendant<ScrollViewer>(FileList) is not { } sv) return "no scroll viewer";
+        async Task<List<double>> Steps(double step, int count)
+        {
+            var times = new List<double>();
+            for (var i = 0; i < count; i++)
+            {
+                var watch = Stopwatch.StartNew();
+                sv.ScrollToHorizontalOffset(sv.HorizontalOffset + step);
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                times.Add(watch.Elapsed.TotalMilliseconds);
+                await Task.Delay(30);
+            }
+            return times;
+        }
+        sv.ScrollToLeftEnd();
+        await Task.Delay(500);
+        var columns = await Steps(260, 40);
+        var frames = await Steps(26, 100);
+        return new { columns, frames };
+    }
+
     private IntPtr PerfHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == WM.ENTERIDLE && _onMenuIdle is { } idle) idle();

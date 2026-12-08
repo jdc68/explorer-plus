@@ -352,6 +352,54 @@ public class ViewTests
     }
 
     [Fact]
+    public void List_view_reuses_rows_and_shows_the_right_items_after_scrolling() => RunSta(() =>
+    {
+        var items = new RangeObservableCollection<string>();
+        items.ReplaceAll(Enumerable.Range(0, 5000).Select(i => $"item {i}"));
+        var list = new ListBox { ItemsSource = items };
+        VirtualizingPanel.SetIsVirtualizing(list, true);
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Auto);
+        var wrap = new FrameworkElementFactory(typeof(VirtualizingWrapPanel));
+        wrap.SetValue(VirtualizingWrapPanel.ItemWidthProperty, 260.0);
+        wrap.SetValue(VirtualizingWrapPanel.ItemHeightProperty, 30.0);
+        wrap.SetValue(VirtualizingWrapPanel.OrientationProperty, Orientation.Vertical);
+        list.ItemsPanel = new ItemsPanelTemplate(wrap);
+        var window = new Window
+        {
+            Content = list, Width = 900, Height = 600, Left = -20000, Top = -20000,
+            ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None,
+        };
+        window.Show();
+        try
+        {
+            Pump();
+            var panel = FindChild<VirtualizingWrapPanel>(list)!;
+            var scroller = FindChild<ScrollViewer>(list)!;
+            var seen = new HashSet<UIElement>(panel.Children.Cast<UIElement>());
+            var made = 0;
+            for (var step = 0; step < 20; step++)
+            {
+                scroller.ScrollToHorizontalOffset(scroller.HorizontalOffset + 260);
+                Pump();
+                foreach (UIElement child in panel.Children)
+                {
+                    // the screen kept on the left fills up over the first steps
+                    if (seen.Add(child) && step >= 6) made++;
+                    var index = list.ItemContainerGenerator.IndexFromContainer(child);
+                    Assert.Equal($"item {index}", ((FrameworkElement)child).DataContext);
+                    var at = child.TranslatePoint(new Point(0, 0), panel);
+                    var rect = panel.GetItemRect(index);
+                    Assert.Equal(rect.X - panel.Offset.X, at.X, 3);
+                    Assert.Equal(rect.Y, at.Y, 3);
+                }
+            }
+            // the rows that left were reused for every column that came in
+            Assert.Equal(0, made);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public void Toggling_through_ui_automation_clicks_like_the_mouse() => RunSta(() =>
     {
         static (int Clicks, bool? Checked) Toggle(System.Windows.Controls.Primitives.ToggleButton button)

@@ -41,6 +41,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
     private Size _viewport;
     private Point _offset;
     private int _itemCount;
+    private (int First, int Last) _realized = (0, -1);
 
     private bool Horizontal => Orientation == Orientation.Horizontal;
 
@@ -109,8 +110,10 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         _ = InternalChildren; // connects the generator, or a panel made after its items arrived stays blank (#4)
         if (ItemContainerGenerator is null) return viewport;
 
-        var (first, last) = RealizedRange();
+        var (first, last) = _realized = RealizedRange();
         var generator = ItemContainerGenerator;
+        // first, so the rows leaving are reused for the ones coming in (I33)
+        CleanUp(first, last);
         if (_itemCount > 0 && last >= first)
         {
             var start = generator.GeneratorPositionFromIndex(first);
@@ -130,7 +133,6 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
                 }
             }
         }
-        CleanUp(first, last);
         return viewport;
     }
 
@@ -163,7 +165,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 
     private void CleanUp(int first, int last)
     {
-        var generator = ItemContainerGenerator;
+        var generator = (IRecyclingItemContainerGenerator)ItemContainerGenerator;
         for (var i = InternalChildren.Count - 1; i >= 0; i--)
         {
             var position = new GeneratorPosition(i, 0);
@@ -171,7 +173,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
             if (index >= first && index <= last) continue;
             // Never throw away the container that has keyboard focus (or is being renamed).
             if (index >= 0 && InternalChildren[i].IsKeyboardFocusWithin) continue;
-            generator.Remove(position, 1);
+            generator.Recycle(position, 1);
             RemoveInternalChildRange(i, 1);
         }
     }
@@ -257,7 +259,14 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         if (offset == _offset.X) return;
         _offset.X = offset;
         ScrollOwner?.InvalidateScrollInfo();
-        InvalidateMeasure();
+        InvalidateForOffset();
+    }
+
+    // most smooth scrolling frames bring in no new items, and measuring every realized one again costs the frame
+    private void InvalidateForOffset()
+    {
+        if (RealizedRange() == _realized) InvalidateArrange();
+        else InvalidateMeasure();
     }
 
     public void SetVerticalOffset(double offset)
@@ -266,7 +275,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         if (offset == _offset.Y) return;
         _offset.Y = offset;
         ScrollOwner?.InvalidateScrollInfo();
-        InvalidateMeasure();
+        InvalidateForOffset();
     }
 
     public Rect MakeVisible(Visual visual, Rect rectangle)
