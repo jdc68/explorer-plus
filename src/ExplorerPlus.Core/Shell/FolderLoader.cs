@@ -50,12 +50,16 @@ public static class FolderLoader
             ? NetworkFolder.Worker.Run(() => Produce(NetworkFolder.Enumerate(location.Pidl, ct), channel.Writer, ct), ct)
             : StaWorkerPool.Enumeration.Run(() => Produce(ShellFolderEnumerator.Enumerate(location.Pidl, ct), channel.Writer, ct), ct);
 
-        _ = producer.ContinueWith(t => channel.Writer.TryComplete(t.Exception?.GetBaseException()), TaskScheduler.Default);
+        // Nothing here waits for a thread-pool thread, so a busy pool can't stall a load (I28)
+        _ = producer.ContinueWith(t => channel.Writer.TryComplete(t.Exception?.GetBaseException()),
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
-        await foreach (var batch in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
-            yield return batch;
+        var reader = channel.Reader;
+        while (await reader.WaitToReadAsync(ct))
+            while (reader.TryRead(out var batch))
+                yield return batch;
 
-        await producer.ConfigureAwait(false);
+        await producer;
     }
 
     private static void Produce(IEnumerable<FolderEntry> source, ChannelWriter<List<FolderEntry>> writer, CancellationToken ct)

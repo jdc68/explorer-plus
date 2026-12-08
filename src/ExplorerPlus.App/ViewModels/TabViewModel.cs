@@ -735,7 +735,9 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             return shown.ToArray();
         }
 
-        var result = snapshot.Length < 3000 ? Compute() : await Task.Run(Compute);
+        // a thread of its own, so a busy thread pool can't hold the list back (I28)
+        var result = snapshot.Length < 3000 ? Compute()
+            : await Task.Factory.StartNew(Compute, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         if (version != _viewVersion) return;
         _sorted = sorted;
         _sortedKey = key;
