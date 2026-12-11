@@ -23,9 +23,10 @@ public class BinUsageTests : IDisposable
 
     private string Bin(string name = "bin") => Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
 
-    private static void Pair(string bin, string id, long size, bool folder = false)
+    private static void Pair(string bin, string id, long size, bool folder = false, int? daysAgo = null)
     {
-        File.WriteAllBytes(Path.Combine(bin, "$I" + id), FastRecycle.InfoFile(@"C:\x\" + id, size, DateTime.UtcNow.ToFileTimeUtc()));
+        var deleted = DateTime.UtcNow.AddDays(-(daysAgo ?? 0)).ToFileTimeUtc();
+        File.WriteAllBytes(Path.Combine(bin, "$I" + id), FastRecycle.InfoFile(@"C:\x\" + id, size, deleted));
         var item = Path.Combine(bin, "$R" + id);
         if (folder) Directory.CreateDirectory(Path.Combine(item, "inner"));
         else File.WriteAllText(item, "x");
@@ -205,6 +206,127 @@ public class BinUsageTests : IDisposable
         Assert.Equal(read.Shell.Items, read.Facts.RecycleBinItems);
         Assert.Equal(read.Shell, DriveService.BinOf(root));
         Assert.True(RecycleBin.Query().Items >= read.Shell.Items);
+    }
+
+    private static (bool Info, bool Item) Has(string bin, string id) =>
+        (File.Exists(Path.Combine(bin, "$I" + id)), Path.Exists(Path.Combine(bin, "$R" + id)));
+
+    [Fact]
+    public async Task Room_is_made_from_the_oldest_items_first_folders_and_all_and_stops_once_the_batch_fits()
+    {
+        var bin = Bin();
+        var outside = Bin("outside");
+        File.WriteAllText(Path.Combine(outside, "keep.txt"), "x");
+        Pair(bin, "NEWER1.txt", 100, daysAgo: 3);
+        Pair(bin, "OLDEST.txt", 100, daysAgo: 9);
+        Pair(bin, "NEWEST.txt", 100, daysAgo: 1);
+        Pair(bin, "OLDER1", 100, folder: true, daysAgo: 5);
+        var tree = Path.Combine(bin, "$ROLDER1", "inner");
+        var readOnly = Path.Combine(tree, "deep", "ro.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(readOnly)!);
+        File.WriteAllText(readOnly, "x");
+        File.SetAttributes(readOnly, FileAttributes.ReadOnly);
+        Junction(Path.Combine(tree, "link"), outside);
+        var usage = await Started(bin);
+        Assert.Equal(new BinTotal(400, 4), usage.Total);
+
+        // 400 held, 150 coming, 400 allowed: the two oldest go, 200 bytes
+        Assert.True(usage.MakeRoom(150, 400));
+
+        Assert.Equal((false, false), Has(bin, "OLDEST.txt"));
+        Assert.Equal((false, false), Has(bin, "OLDER1"));
+        Assert.Equal((true, true), Has(bin, "NEWER1.txt"));
+        Assert.Equal((true, true), Has(bin, "NEWEST.txt"));
+        Assert.True(File.Exists(Path.Combine(outside, "keep.txt")));
+        Assert.Equal(new BinTotal(200, 2), usage.Total);
+
+        // already fits: nothing goes
+        Assert.True(usage.MakeRoom(150, 400));
+        Assert.Equal(new BinTotal(200, 2), usage.Total);
+    }
+
+    [Fact]
+    public async Task An_item_that_cant_be_removed_stops_room_making_and_keeps_its_info_file()
+    {
+        var bin = Bin();
+        Pair(bin, "LOCKED.txt", 100, daysAgo: 9);
+        Pair(bin, "BUSY01", 100, folder: true, daysAgo: 7);
+        File.WriteAllText(Path.Combine(bin, "$RBUSY01", "inner", "open.txt"), "x");
+        File.WriteAllText(Path.Combine(bin, "$RBUSY01", "inner", "free.txt"), "x");
+        Pair(bin, "NEWER1.txt", 100, daysAgo: 1);
+        var usage = await Started(bin);
+
+        using (new FileStream(Path.Combine(bin, "$RLOCKED.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.False(usage.MakeRoom(100, 300));
+        Assert.Equal((true, true), Has(bin, "LOCKED.txt"));
+        Assert.Equal((true, true), Has(bin, "BUSY01"));
+        Assert.Equal((true, true), Has(bin, "NEWER1.txt"));
+        Assert.Equal(new BinTotal(300, 3), usage.Total);
+
+        // a folder with an open file inside: what could go went, the $I stays
+        File.Delete(Path.Combine(bin, "$RLOCKED.txt"));
+        File.Delete(Path.Combine(bin, "$ILOCKED.txt"));
+        Assert.Equal(new BinTotal(200, 2), WaitFor(usage, t => t?.Items == 2));
+        using (new FileStream(Path.Combine(bin, "$RBUSY01", "inner", "open.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.False(usage.MakeRoom(100, 200));
+        Assert.Equal((true, true), Has(bin, "BUSY01"));
+        Assert.True(File.Exists(Path.Combine(bin, "$RBUSY01", "inner", "open.txt")));
+        Assert.Equal((true, true), Has(bin, "NEWER1.txt"));
+    }
+
+    [Fact]
+    public async Task No_room_is_made_with_an_unknown_info_file_too_big_a_batch_or_before_the_first_sum()
+    {
+        var bin = Bin();
+        Pair(bin, "OLDEST.txt", 100, daysAgo: 9);
+        var waiting = new BinUsage(bin);
+        _usages.Add(waiting);
+        Assert.False(waiting.MakeRoom(50, 100));
+
+        var usage = await Started(bin);
+        Assert.False(usage.MakeRoom(101, 100));
+        Assert.Equal((true, true), Has(bin, "OLDEST.txt"));
+
+        var odd = FastRecycle.InfoFile(@"C:\odd.txt", 10, 0);
+        odd[0] = 3;
+        File.WriteAllBytes(Path.Combine(bin, "$IODD001.txt"), odd);
+        File.WriteAllText(Path.Combine(bin, "$RODD001.txt"), "x");
+        Assert.Null(WaitFor(usage, t => t is null));
+        Assert.False(usage.MakeRoom(50, 100));
+        Assert.Equal((true, true), Has(bin, "OLDEST.txt"));
+    }
+
+    [Fact]
+    public async Task A_delete_into_a_full_bin_removes_old_items_but_never_its_own()
+    {
+        var bin = Bin();
+        for (var i = 0; i < 3; i++) Pair(bin, $"OLD00{i}.txt", 100, daysAgo: 10 - i);
+        var sources = Bin("sources");
+        var files = new[] { "a.txt", "b.txt" }.Select(name =>
+        {
+            var path = Path.Combine(sources, name);
+            File.WriteAllText(path, new string('x', 100));
+            return path;
+        }).ToList();
+        var usage = BinUsage.For(bin);
+        _usages.Add(usage);
+        await usage.Ready.WaitAsync(TimeSpan.FromSeconds(20));
+
+        // 300 held, 200 coming, 200 allowed: every old item has to go
+        var done = FastRecycle.Run(files, confirm: false, null, _ => new BinSettings(false, 200), _ => bin);
+
+        Assert.Equal([0, 1], done.Select(d => d.Index));
+        Assert.All(done, d => Assert.StartsWith(bin, d.BinPath));
+        Assert.All(done, d => Assert.True(File.Exists(d.BinPath)));
+        for (var i = 0; i < 3; i++) Assert.Equal((false, false), Has(bin, $"OLD00{i}.txt"));
+        Assert.Equal(new BinTotal(200, 2), usage.Total);
+
+        // a batch bigger than the bin is the shell's, as Windows asks about deleting it for good
+        var big = Path.Combine(sources, "big.txt");
+        File.WriteAllText(big, new string('x', 300));
+        Assert.Empty(FastRecycle.Run([big], confirm: false, null, _ => new BinSettings(false, 200), _ => bin));
+        Assert.True(File.Exists(big));
+        Assert.Equal(new BinTotal(200, 2), usage.Total);
     }
 
     private static void Junction(string link, string target)

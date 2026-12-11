@@ -22,10 +22,11 @@ internal static class FastRecycle
     private const string Policies = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
 
     // what isn't returned is left for the shell: items that don't qualify, and any that failed
-    public static IReadOnlyList<Recycled> Run(IReadOnlyList<string> sources, bool confirm, FileOpLog? log, Func<string, BinSettings?>? settings = null)
+    public static IReadOnlyList<Recycled> Run(IReadOnlyList<string> sources, bool confirm, FileOpLog? log, Func<string, BinSettings?>? settings = null,
+        Func<string, string?>? binFolder = null)
     {
         if (sources.Count == 0 || BinUsage.Sid.Value is null || ShellDecides(confirm)) return [];
-        var plan = Plan(sources, settings ?? ReadSettings);
+        var plan = Plan(sources, settings ?? ReadSettings, binFolder ?? BinUsage.FolderOf);
         // like the shell: a few items one by one, more as an update of their folders
         var each = plan.Count < EachNoticeLimit;
         var done = new List<Recycled>();
@@ -72,7 +73,7 @@ internal static class FastRecycle
         return null;
     }
 
-    private static List<Item> Plan(IReadOnlyList<string> sources, Func<string, BinSettings?> settings)
+    private static List<Item> Plan(IReadOnlyList<string> sources, Func<string, BinSettings?> settings, Func<string, string?> binFolder)
     {
         var plan = new List<Item>();
         var all = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -89,7 +90,7 @@ internal static class FastRecycle
                 if (name.Length == 0 || parent is null || source.Length > MaxPath ||
                     source.Contains(@"\$Recycle.Bin", StringComparison.OrdinalIgnoreCase)) continue;
                 var attributes = File.GetAttributes(source);
-                if ((attributes & Cloud) != 0 || VolumeFor(parent, byFolder, byId, settings) is not { } volume) continue;
+                if ((attributes & Cloud) != 0 || VolumeFor(parent, byFolder, byId, settings, binFolder) is not { } volume) continue;
                 var isFolder = attributes.HasFlag(FileAttributes.Directory);
                 var size = !isFolder ? new FileInfo(source).Length : attributes.HasFlag(FileAttributes.ReparsePoint) ? 0 : FolderSize(source);
                 if (size >= 0) plan.Add(new Item(index, source, isFolder, size, volume));
@@ -102,12 +103,18 @@ internal static class FastRecycle
             for (var dir = Path.GetDirectoryName(source); dir is not null; dir = Path.GetDirectoryName(dir))
                 if (all.Contains(dir)) return [];
 
-        // over the bin's size the shell purges old items or asks to delete for good
-        var full = plan.GroupBy(i => i.Volume).Where(g => g.Key.Used + g.Sum(i => i.Size) > g.Key.Capacity).Select(g => g.Key).ToHashSet();
+        // over the bin's size the oldest items go as Windows trims the bin; when that can't be done the shell purges or asks
+        var full = new HashSet<Volume>();
+        foreach (var group in plan.GroupBy(i => i.Volume))
+        {
+            var batch = group.Sum(i => i.Size);
+            if (group.Key.Used + batch > group.Key.Capacity && !group.Key.Usage.MakeRoom(batch, group.Key.Capacity)) full.Add(group.Key);
+        }
         return plan.Where(i => !full.Contains(i.Volume)).ToList();
     }
 
-    private static Volume? VolumeFor(string folder, Dictionary<string, Volume?> byFolder, Dictionary<string, Volume?> byId, Func<string, BinSettings?> settings)
+    private static Volume? VolumeFor(string folder, Dictionary<string, Volume?> byFolder, Dictionary<string, Volume?> byId, Func<string, BinSettings?> settings,
+        Func<string, string?> binFolder)
     {
         if (byFolder.TryGetValue(folder, out var volume)) return volume;
         var root = new char[260];
@@ -116,12 +123,12 @@ internal static class FastRecycle
             Kernel32.GetVolumeNameForVolumeMountPointW(mount, id, (uint)id.Length))
         {
             var name = new string(id).TrimEnd('\0');
-            if (!byId.TryGetValue(name, out volume)) byId[name] = volume = Open(mount, name, settings);
+            if (!byId.TryGetValue(name, out volume)) byId[name] = volume = Open(mount, name, settings, binFolder);
         }
         return byFolder[folder] = volume;
     }
 
-    private static Volume? Open(string root, string volumeName, Func<string, BinSettings?> settings)
+    private static Volume? Open(string root, string volumeName, Func<string, BinSettings?> settings, Func<string, string?> binFolder)
     {
         if (Kernel32.GetDriveTypeW(root) != VolumeNative.DRIVE_FIXED) return null;
         var fs = new char[32];
@@ -129,8 +136,7 @@ internal static class FastRecycle
         var start = volumeName.IndexOf('{');
         var end = volumeName.IndexOf('}');
         if (start < 0 || end < start || settings(volumeName[start..(end + 1)]) is not { Off: false } bin) return null;
-        var folder = BinUsage.FolderOf(root)!;
-        if (!BinUsage.IsSafe(folder)) return null;
+        if (binFolder(root) is not { } folder || !BinUsage.IsSafe(folder)) return null;
         var usage = BinUsage.For(folder);
         if (usage.Total is { } total) return new Volume(folder, bin.Capacity, total.Bytes, usage);
         var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };

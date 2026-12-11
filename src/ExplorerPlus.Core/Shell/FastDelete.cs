@@ -127,6 +127,19 @@ public static class FastDelete
         return new FastDeleteResult(deleted, shell, failed);
     }
 
+    // one entry and all under it, never through a link and without notices; true once it's gone
+    internal static bool DeleteTree(string path)
+    {
+        FileAttributes attributes;
+        try { attributes = File.GetAttributes(path); }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        if (!attributes.HasFlag(FileAttributes.Directory) || attributes.HasFlag(FileAttributes.ReparsePoint)) return DeleteOne(Long(path)) == 0;
+        var root = new Root(0, path, true, false);
+        new Walk([root], null, 0, notify: false).Run();
+        return root.Errors.Count == 0 && !Path.Exists(path);
+    }
+
     private static (List<Root> Plan, List<int> Shell) Plan(IReadOnlyList<string> sources)
     {
         var plan = new List<Root>();
@@ -239,10 +252,10 @@ public static class FastDelete
         public volatile bool Failed;
     }
 
-    private sealed class Walk(List<Root> roots, FileOpLog? log, long expected)
+    private sealed class Walk(List<Root> roots, FileOpLog? log, long expected, bool notify = true)
     {
         private readonly BlockingCollection<Action> _jobs = new();
-        private readonly bool _each = roots.Count < EachNoticeLimit;
+        private readonly bool _each = notify && roots.Count < EachNoticeLimit;
         private int _outstanding;
         private long _deleted;
         private int _rootsDone;

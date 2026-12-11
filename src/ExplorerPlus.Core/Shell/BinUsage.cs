@@ -17,6 +17,7 @@ internal sealed class BinUsage : IDisposable
 
     private readonly object _gate = new();
     private readonly object _flushing = new();
+    private readonly object _evicting = new();
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _dirty = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _unread = new(StringComparer.OrdinalIgnoreCase);
@@ -104,8 +105,52 @@ internal sealed class BinUsage : IDisposable
         if (Id(Path.GetFileName(binPath)) is not { } id) return;
         lock (_gate)
         {
-            if (_ready) Set(id, new Entry(true, true, size));
+            if (_ready) Set(id, new Entry(true, true, size, DateTime.UtcNow.ToFileTimeUtc()));
             else _dirty.Add(id);
+        }
+    }
+
+    // as Windows does: the oldest items go for good until the batch fits; false leaves the batch to the shell
+    internal bool MakeRoom(long batch, long capacity)
+    {
+        lock (_evicting)
+        {
+            Flush();
+            long need;
+            List<(string Id, Entry Entry)> oldest;
+            lock (_gate)
+            {
+                if (!_ready || _failed || _unknown > 0 || batch > capacity) return false;
+                need = _bytes + batch - capacity;
+                if (need <= 0) return true;
+                oldest = _entries.Where(e => e.Value is { Info: true, Item: true }).Select(e => (e.Key, e.Value))
+                    .OrderBy(e => e.Value.Deleted).ThenBy(e => e.Key, StringComparer.OrdinalIgnoreCase).ToList();
+            }
+            foreach (var (id, entry) in oldest)
+            {
+                if (need <= 0) break;
+                if (!Evict(id)) return false;
+                need -= entry.Size;
+            }
+            return need <= 0;
+        }
+    }
+
+    // the item before its $I, so a failure never leaves an item the bin can't list
+    private bool Evict(string id)
+    {
+        var item = Path.Combine(Folder, "$R" + id);
+        var gone = FastDelete.DeleteTree(item);
+        lock (_gate)
+        {
+            if (!gone)
+            {
+                _dirty.Add(id);
+                return false;
+            }
+            var infoGone = FastDelete.DeleteOne(@"\\?\" + Path.Combine(Folder, "$I" + id)) == 0;
+            Set(id, infoGone ? Entry.None : new Entry(true, false, -1, 0));
+            return true;
         }
     }
 
@@ -216,7 +261,7 @@ internal sealed class BinUsage : IDisposable
             }
             // the shell counts only items that have both files
             foreach (var (id, entry) in found.ToList())
-                if (entry.Info && entry.Item) found[id] = entry with { Size = SizeOf(Path.Combine(Folder, "$I" + id)) };
+                if (entry.Info && entry.Item) found[id] = InfoOf(Path.Combine(Folder, "$I" + id));
             return found;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
@@ -248,19 +293,21 @@ internal sealed class BinUsage : IDisposable
         var info = Path.Combine(Folder, "$I" + id);
         var hasInfo = File.Exists(info);
         var hasItem = Path.Exists(Path.Combine(Folder, "$R" + id));
-        return new Entry(hasInfo, hasItem, hasInfo && hasItem ? SizeOf(info) : -1);
+        return hasInfo && hasItem ? InfoOf(info) : new Entry(hasInfo, hasItem, -1, 0);
     }
 
-    private static long SizeOf(string info)
+    // a paired item with its size and deletion time; the size is -1 when the $I can't be read
+    private static Entry InfoOf(string info)
     {
         try
         {
             using SafeFileHandle file = File.OpenHandle(info, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             Span<byte> head = stackalloc byte[28];
             var read = RandomAccess.Read(file, head, 0);
-            return SizeIn(head[..read], RandomAccess.GetLength(file));
+            var size = SizeIn(head[..read], RandomAccess.GetLength(file));
+            return new Entry(true, true, size, size >= 0 ? BinaryPrimitives.ReadInt64LittleEndian(head[16..]) : 0);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return -1; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new Entry(true, true, -1, 0); }
     }
 
     private void Set(string id, Entry entry)
@@ -298,8 +345,8 @@ internal sealed class BinUsage : IDisposable
     private static string? Id(string? name) =>
         name is { Length: > 2 } && name[0] == '$' && char.ToUpperInvariant(name[1]) is 'I' or 'R' ? name[2..] : null;
 
-    private readonly record struct Entry(bool Info, bool Item, long Size)
+    private readonly record struct Entry(bool Info, bool Item, long Size, long Deleted)
     {
-        public static readonly Entry None = new(false, false, -1);
+        public static readonly Entry None = new(false, false, -1, 0);
     }
 }
