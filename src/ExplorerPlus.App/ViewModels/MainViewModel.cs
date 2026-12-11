@@ -701,7 +701,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var single = Path.GetFileName(files[0].TrimEnd('\\')) is { Length: > 0 } n ? n : files[0];
         var what = files.Count == 1 ? $"\u201c{single}\u201d" : $"{files.Count} items";
         var result = FileOpResult.Failed;
-        var ran = await TransferQueue.Enqueue($"{(move ? "Move" : "Copy")} {what}", $"to {destinationName}", async () =>
+        var touched = files.Select(f => (string?)(Path.GetDirectoryName(f.TrimEnd('\\')) ?? f)).Distinct(StringComparer.OrdinalIgnoreCase).Append(destinationPath).ToList();
+        var ran = await TransferQueue.Enqueue($"{(move ? "Move" : "Copy")} {what}", $"to {destinationName}", touched, async () =>
         {
             try
             {

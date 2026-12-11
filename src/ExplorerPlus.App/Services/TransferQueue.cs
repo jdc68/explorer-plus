@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using ExplorerPlus.App.Infrastructure;
+using ExplorerPlus.Core.Shell;
 
 namespace ExplorerPlus.App.Services;
 
@@ -9,10 +10,11 @@ public sealed class TransferJob : ObservableObject
 {
     private TransferState _state;
 
-    internal TransferJob(string title, string detail, Func<Task> work)
+    internal TransferJob(string title, string detail, IReadOnlyList<string?> paths, Func<Task> work)
     {
         Title = title;
         Detail = detail;
+        Paths = paths;
         Work = work;
     }
 
@@ -20,6 +22,8 @@ public sealed class TransferJob : ObservableObject
 
     /// <summary>Where the items go, for the transfers list.</summary>
     public string Detail { get; }
+
+    internal IReadOnlyList<string?> Paths { get; }
 
     internal Func<Task> Work { get; }
 
@@ -38,12 +42,15 @@ public sealed class TransferJob : ObservableObject
 }
 
 /// <summary>
-/// Runs copies and moves (paste, drops between Explorer+ panes and windows, copy or move to the other pane) one after
-/// another instead of all at once, so they don't fight over the same disks. Each job still shows Windows' own progress
-/// and conflict dialogs while it runs. Queued jobs can be cancelled or started right away. App-wide and UI-thread only.
+/// Runs copies and moves (paste, drops between Explorer+ panes and windows, copy or move to the other pane) so they
+/// don't fight over the same disks: jobs on different physical disks run at the same time, jobs that share a disk wait
+/// in line (see <see cref="TransferScheduler{T}"/>). Each job still shows Windows' own progress and conflict dialogs
+/// while it runs. Queued jobs can be cancelled or started right away. App-wide and UI-thread only.
 /// </summary>
 public static class TransferQueue
 {
+    private static readonly TransferScheduler<TransferJob> Scheduler = new();
+
     public static ObservableCollection<TransferJob> Jobs { get; } = [];
 
     public static event Action? Changed;
@@ -63,29 +70,48 @@ public static class TransferQueue
     }
 
     /// <summary>
-    /// Adds a job and returns once it has run (true) or was cancelled before it started (false). With queueing turned
-    /// off in Settings, or when nothing else runs, the job starts at once.
+    /// Adds a job and returns once it has run (true) or was cancelled before it started (false). The paths are the
+    /// folders it reads and writes; a null entry (a place that isn't a drive or share) makes it run alone. With queueing
+    /// turned off in Settings, the job starts at once.
     /// </summary>
-    public static Task<bool> Enqueue(string title, string detail, Func<Task> work)
+    public static Task<bool> Enqueue(string title, string detail, IReadOnlyList<string?> paths, Func<Task> work)
     {
-        var job = new TransferJob(title, detail, work);
+        var job = new TransferJob(title, detail, paths, work);
         Jobs.Add(job);
+        Scheduler.Add(job);
         Changed?.Invoke();
-        if (!AppSettings.Current.QueueTransfers || RunningCount == 0) Start(job);
+        if (AppSettings.Current.QueueTransfers) _ = ResolveAsync(job);
+        else if (Scheduler.RunNow(job)) Start(job);
         return job.Done.Task;
     }
 
     /// <summary>Starts a queued job now, next to whatever already runs.</summary>
     public static void RunNow(TransferJob job)
     {
-        if (job.IsQueued && Jobs.Contains(job)) Start(job);
+        if (job.IsQueued && Jobs.Contains(job) && Scheduler.RunNow(job)) Start(job);
     }
 
     public static void Cancel(TransferJob job)
     {
-        if (!job.IsQueued || !Jobs.Remove(job)) return;
+        if (!job.IsQueued || !Scheduler.Cancel(job)) return;
+        Jobs.Remove(job);
         job.Done.TrySetResult(false);
         Changed?.Invoke();
+        StartReady();
+    }
+
+    private static async Task ResolveAsync(TransferJob job)
+    {
+        HashSet<string>? keys = null;
+        try { keys = await DiskKeys.ResolveAsync(job.Paths); }
+        catch { /* unknown disks: the job runs alone */ }
+        Scheduler.Resolve(job, keys);
+        StartReady();
+    }
+
+    private static void StartReady()
+    {
+        foreach (var job in Scheduler.TakeStartable()) Start(job);
     }
 
     private static async void Start(TransferJob job)
@@ -94,9 +120,10 @@ public static class TransferQueue
         Changed?.Invoke();
         try { await job.Work(); }
         catch { /* the work reports its own errors */ }
+        Scheduler.Finish(job);
         Jobs.Remove(job);
         job.Done.TrySetResult(true);
         Changed?.Invoke();
-        if (RunningCount == 0 && Jobs.FirstOrDefault(j => j.IsQueued) is { } next) Start(next);
+        StartReady();
     }
 }
