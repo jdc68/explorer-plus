@@ -106,6 +106,12 @@ public enum SHCNE : int
     ALLEVENTS = 0x7FFFFFFF,
 }
 
+public static class SHCNF
+{
+    public const uint PATHW = 0x0005;
+    public const uint FLUSHNOWAIT = 0x2000;
+}
+
 public static class SHCNRF
 {
     public const int InterruptLevel = 0x1;

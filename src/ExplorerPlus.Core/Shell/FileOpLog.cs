@@ -77,6 +77,13 @@ public sealed class FileOpLog : IFileOperationProgressSink
         return all.Where(e => !UnderAny(e.Source, sources) && !UnderAny(e.Result, results)).ToList();
     }
 
+    internal void RecordMove(string source, string result)
+    {
+        lock (_entries) _entries.Add(new FileOpEntry(FileOpKind.Move, source, result));
+    }
+
+    internal void ReportProgress(double fraction) => Progress?.Invoke(Math.Clamp(fraction, 0, 1));
+
     private static string? PathOf(IShellItem? item) => item is null ? null : ShellNative.GetName(item, SIGDN.FILESYSPATH);
 
     private static Pidl? PidlOf(IShellItem? item)

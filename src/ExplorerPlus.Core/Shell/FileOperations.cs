@@ -18,13 +18,41 @@ public static class FileOperations
             Check(op.CopyItems(array.Ptr, dest));
         });
 
-    public static Task<FileOpResult> MoveAsync(IReadOnlyList<Pidl> items, Pidl destination, IntPtr owner, FileOpLog? log = null) =>
-        Run(owner, log, BaseFlags, (op, keep) =>
+    public static async Task<FileOpResult> MoveAsync(IReadOnlyList<Pidl> items, Pidl destination, IntPtr owner, FileOpLog? log = null)
+    {
+        var rest = items;
+        var paths = await StaWorkerPool.General.Run(() => FileSystemPaths(items, destination));
+        if (paths is not null)
+        {
+            var moved = await Task.Run(() => FastMove.Run(paths.Value.Sources, paths.Value.Destination, log));
+            if (moved.Count == items.Count) return FileOpResult.Succeeded;
+            rest = items.Where((_, i) => !moved.Contains(i)).ToList();
+        }
+        return await Run(owner, log, BaseFlags, (op, keep) =>
         {
             var dest = keep.Add(ShellNative.CreateItem(destination));
-            var array = keep.Add(ShellItemArray.Create(items));
+            var array = keep.Add(ShellItemArray.Create(rest));
             Check(op.MoveItems(array.Ptr, dest));
         });
+    }
+
+    private static (List<string> Sources, string Destination)? FileSystemPaths(IReadOnlyList<Pidl> items, Pidl destination)
+    {
+        string? PathOf(Pidl pidl)
+        {
+            using var native = pidl.ToNative();
+            return ShellNative.GetName(native.Ptr, SIGDN.FILESYSPATH);
+        }
+
+        if (PathOf(destination) is not { } folder) return null;
+        var sources = new List<string>();
+        foreach (var item in items)
+        {
+            if (PathOf(item) is not { } path) return null;
+            sources.Add(path);
+        }
+        return (sources, folder);
+    }
 
     public static Task<FileOpResult> DeleteAsync(IReadOnlyList<Pidl> items, IntPtr owner, bool permanent, bool confirm = true, FileOpLog? log = null) =>
         Run(owner, log, (permanent ? FOF.WANTNUKEWARNING | FOF.FOFX_SHOWELEVATIONPROMPT : BaseFlags | FOF.FOFX_RECYCLEONDELETE)
