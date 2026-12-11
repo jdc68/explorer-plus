@@ -5,14 +5,15 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 ## Status (18 Nov 2026)
 
 - **Now:** nothing; I28 to I37, the loose ends turned into steps on 8 Dec 2026, I38 (#31) and the comparison's steps (I39, I40, I42 to I46, I49) are done. The next step is whatever the user picks.
-- **Proposed (11 Dec 2026):** every step from the comparison with another file manager's code (section 6, "Ideas from a comparison") that was taken up is done: I39, I40, I42 to I46 and I49 are built (unreleased, on their branch). I41 and I48 (tabs) and I47 (the text viewer) are in the backlog, far off.
+- **Next (proposed, 11 Dec 2026):** I50, dropping files onto an address bar segment (a bug the user reported; section 6, "Now and next").
+- **Proposed (11 Dec 2026):** every step from the comparison with another file manager's code (section 6, "Ideas from a comparison") that was taken up is done: I39, I40, I42 to I46 and I49 are built and released in 0.1.61. I41 and I48 (tabs) and I47 (the text viewer) are in the backlog, far off.
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57), I37 (0.1.58), I38 (0.1.59, [#31](https://github.com/jdc68/explorer-plus/issues/31)), I39 (unreleased), I40 (unreleased), I42 (unreleased), I43 (unreleased), I44 (unreleased), I45 (unreleased), I46 (unreleased), I49 (unreleased). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57), I37 (0.1.58), I38 (0.1.59, [#31](https://github.com/jdc68/explorer-plus/issues/31)), I39 (0.1.61), I40 (0.1.61), I42 (0.1.61), I43 (0.1.61), I44 (0.1.61), I45 (0.1.61), I46 (0.1.61), I49 (0.1.61). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
-- A new step takes the next free number (I50 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
+- A new step takes the next free number (I51 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
 - A step's "Decide with the user" lines are settled before it is built.
 - When a step is done, its spec and write-up (what was built, findings, how it was checked) move to HISTORY.md. Its "not tried by hand" items go to "Open checks" and anything left for later to "Loose ends". Section 7 is updated when files are added, section 8 when something is measured, and section 5 when the user makes a decision that must hold.
 
@@ -144,6 +145,12 @@ Hidden menu entries stay reachable with Shift+right-click, which shows the full,
 From the 14 Nov 2026 brainstorm, in the order chosen with the user (not GitHub issues). What hurts every day comes first, then the features that reuse the index service, then the ones with their own UI. I15, the performance budget, came first in that list. Speed is the product's main promise, and these features can slow it down, so run `installer/perf.ps1` after any of them that touches the file list, loading or startup. Each spec is only a sketch.
 
 I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 2026 (the user asked to tackle them one by one): bugs first, then the release flake, accessibility, the missing live updates, and the performance work last, since it is the biggest.
+
+**I50: drop onto an address bar segment (bug; about half a day; reported by the user on 11 Dec 2026).**
+- Dragging a file from `Desktop > New folder - Copy` onto the `Desktop` segment of the address bar shows the "no" cursor and the drop is refused. File Explorer moves the file into that folder (or copies it to another drive, with the usual Shift and Ctrl overrides).
+- Cause: the breadcrumb (`Views/AddressBar.xaml`, the `Crumbs` items with `CrumbButton`, laid out by `BreadcrumbPanel`) has no drop handler, so the drag falls through to `MainWindow.OnWindowDragOver`, which refuses anything that isn't a drop target (`MainWindow.DragDrop.cs`).
+- Fix: make each segment a drop target the way sidebar folders and tabs are (`OnSidebarDragOver` / `OnTabStripDragOver`: `DragOverTarget` with the segment's `Location` and its file-system folder, then `DropOnTarget`), so the same move/copy rules, the transfer queue and the fast move of I42 apply. The segment of the folder the items are already in refuses the drop, as Explorer does. Highlight the hovered segment while dragging. Virtual segments (This PC, Home) and ones that aren't folders refuse, unless the shell's own drop target takes them.
+- Check by hand: drag from the list and from another app onto a parent segment, onto the current folder's segment, and onto a segment hidden behind the overflow chevron.
 
 ### Ideas from a comparison (11 Dec 2026, proposed; none started)
 
