@@ -54,6 +54,7 @@ public partial class App : Application
 
         base.OnStartup(e);
         EventManager.RegisterClassHandler(typeof(ScrollViewer), UIElement.MouseWheelEvent, new MouseWheelEventHandler(OnShiftWheel));
+        EventManager.RegisterClassHandler(typeof(System.Windows.Controls.ComboBox), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnComboBoxLoaded));
 
         // Never show "There is no disk in the drive" style system dialogs while enumerating.
         Kernel32.SetErrorMode(Kernel32.SEM_FAILCRITICALERRORS | Kernel32.SEM_NOOPENFILEERRORBOX);
@@ -97,6 +98,22 @@ public partial class App : Application
         Task.Run(Background.SyncStartupEntry); // keeps the sign-in entry pointing at this copy
     }
 
+    // the drop-down is scaled before it first opens and again after a theme reload has rebuilt the template
+    private static void OnComboBoxLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.ComboBox box) return;
+        box.DropDownOpened -= OnDropDownOpened;
+        box.DropDownOpened += OnDropDownOpened;
+        ScaleDropDown(box);
+    }
+
+    private static void OnDropDownOpened(object? sender, EventArgs e) => ScaleDropDown((System.Windows.Controls.ComboBox)sender!);
+
+    private static void ScaleDropDown(System.Windows.Controls.ComboBox box)
+    {
+        if (box.Template?.FindName("PART_Popup", box) is System.Windows.Controls.Primitives.Popup popup) UiScale.ScalePopup(popup);
+    }
+
     // Shift+wheel scrolls sideways; runs before the scroll viewer's own vertical scroll
     private static void OnShiftWheel(object sender, MouseWheelEventArgs e)
     {
@@ -122,14 +139,23 @@ public partial class App : Application
         Current.Dispatcher.BeginInvoke(Background.Trim, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
+    private static string _accentApplied = AccentColors.Default;
+
     public static void ApplyTheme()
     {
-        Current.ThemeMode = AppSettings.Current.Theme switch
+        var mode = AppSettings.Current.Theme switch
         {
             "Light" => ThemeMode.Light,
             "Dark" => ThemeMode.Dark,
             _ => ThemeMode.System,
         };
+        var accent = AppSettings.Current.Accent;
+        AccentColors.Apply(Current.Resources, accent);
+        // the theme reads the accent while it loads, so a new accent needs the theme loaded again
+        if (accent != _accentApplied) Current.ThemeMode = ThemeMode.None;
+        _accentApplied = accent;
+        Current.ThemeMode = mode;
+        UiScale.Publish();
         UseTextFontInPopups();
         // menus open at once, as the native item menu does
         Current.Resources[SystemParameters.MenuPopupAnimationKey] = System.Windows.Controls.Primitives.PopupAnimation.None;
@@ -144,6 +170,8 @@ public partial class App : Application
             Current.Resources.Remove(type);
             var style = new Style(type, Current.TryFindResource(type) as Style);
             style.Setters.Add(new Setter(System.Windows.Controls.Control.FontFamilyProperty, SystemFonts.MessageFontFamily));
+            style.Setters.Add(new Setter(FrameworkElement.LayoutTransformProperty, new DynamicResourceExtension(UiScale.TransformKey)));
+            style.Setters.Add(new Setter(System.Windows.Media.TextOptions.TextFormattingModeProperty, new DynamicResourceExtension(UiScale.TextModeKey)));
             Current.Resources[type] = style;
         }
     }

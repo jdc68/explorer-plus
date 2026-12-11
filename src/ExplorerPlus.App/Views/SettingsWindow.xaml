@@ -45,17 +45,6 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="220" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="ThemeLabel" Text="App theme" Style="{StaticResource Label}" />
-                    <ComboBox Grid.Column="1" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}"
-                              AutomationProperties.LabeledBy="{Binding ElementName=ThemeLabel}" />
-                </Grid>
-            </Border>
-            <Border Style="{StaticResource Card}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="220" />
-                    </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock x:Name="StartLabel" Text="New windows and tabs open" Style="{StaticResource Label}" />
                         <TextBlock Text="Also where Win+E goes when Explorer+ is the default." Style="{StaticResource Hint}" Margin="0,2,0,0" />
@@ -88,6 +77,65 @@
                     <CheckBox Content="Smooth scrolling" IsChecked="{Binding SmoothScrolling}" Margin="0" />
                     <TextBlock Text="The mouse wheel and Page Up / Page Down glide to where they go instead of jumping. Follows Windows' animation effects setting." Style="{StaticResource Hint}" />
                 </StackPanel>
+            </Border>
+
+            <!-- ===== Appearance ===== -->
+            <TextBlock Text="Appearance" Style="{StaticResource Section}" />
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ThemeLabel" Text="App theme" Style="{StaticResource Label}" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}"
+                              AutomationProperties.LabeledBy="{Binding ElementName=ThemeLabel}" />
+                </Grid>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock x:Name="ScaleLabel" Text="Interface size" Style="{StaticResource Label}" />
+                        <TextBlock Text="Scales text, buttons and rows in every Explorer+ window. Windows' own menus keep their size." Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" VerticalAlignment="Center" ItemsSource="{Binding Scales}" SelectedItem="{Binding Scale}"
+                              AutomationProperties.LabeledBy="{Binding ElementName=ScaleLabel}" />
+                </Grid>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel>
+                        <TextBlock x:Name="AccentLabel" Text="Accent colour" Style="{StaticResource Label}" />
+                        <TextBlock Text="Selection, buttons and highlights. Use system setting follows Windows." Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" VerticalAlignment="Center" ItemsSource="{Binding Accents}" SelectedItem="{Binding AccentPreset}"
+                              AutomationProperties.LabeledBy="{Binding ElementName=AccentLabel}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="14" Height="14" CornerRadius="3" Margin="0,0,8,0" Background="{Binding Swatch}"
+                                            Visibility="{Binding Swatch, Converter={StaticResource NullToVis}}" />
+                                    <TextBlock Text="{Binding Label}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock x:Name="AccentHexLabel" Grid.Row="1" Text="Other colour (#RRGGBB)" Style="{StaticResource Label}" Margin="0,8,0,0" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Margin="0,8,0,0" Text="{Binding AccentText, UpdateSourceTrigger=LostFocus}"
+                             AutomationProperties.LabeledBy="{Binding ElementName=AccentHexLabel}" />
+                </Grid>
             </Border>
 
             <!-- ===== Files and folders ===== -->

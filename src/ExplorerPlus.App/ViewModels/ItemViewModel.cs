@@ -325,28 +325,36 @@ public sealed class ItemViewModel : ObservableObject
         {
             var size = _imageSize;
             if (size <= 0) return Icon;
-            if (_thumb is not null && _thumbFor == size) return _thumb;
+            var pixels = UiScale.Pixels(size);
+            if (_thumb is not null && _thumbFor == pixels) return _thumb;
             var key = ThumbnailService.KeyOf(_entry.Path, _entry.Pidl);
-            if (ThumbnailService.TryGet(key, size) is { } cached)
+            if (ThumbnailService.TryGet(key, pixels) is { } cached)
             {
                 _thumb = cached;
-                _thumbFor = size;
+                _thumbFor = pixels;
                 return cached;
             }
             if (!_thumbRequested)
             {
                 _thumbRequested = true;
-                ThumbnailService.Request(_entry.Path, _entry.Path is null ? _entry.Pidl : null, size, image =>
+                ThumbnailService.Request(_entry.Path, _entry.Path is null ? _entry.Pidl : null, pixels, image =>
                 {
                     if (image is null || size != _imageSize) return;
                     _thumb = image;
-                    _thumbFor = size;
+                    _thumbFor = pixels;
                     OnPropertyChanged(nameof(LargeImage));
                 }, () => _thumbRequested = false);
             }
             if (_entry.NeedsRealIcon && !_realIconRequested) RequestRealIcon();
-            return IconCache.Get(_iconIndex, size);
+            return IconCache.Get(_iconIndex, pixels);
         }
+    }
+
+    public void RefreshImage()
+    {
+        if (_imageSize <= 0) return;
+        _thumbRequested = false;
+        OnPropertyChanged(nameof(LargeImage));
     }
     private bool _isDropTarget;
 

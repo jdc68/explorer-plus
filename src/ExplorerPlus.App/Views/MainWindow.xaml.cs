@@ -48,6 +48,16 @@ public partial class MainWindow : Window
         DataContext = ViewModel;
         InitPane();
 
+        UiScale.Attach(this, resize: false, _ =>
+        {
+            ApplyTitleBarLayout();
+            foreach (var tab in ViewModel.Tabs)
+            {
+                tab.RefreshImages();
+                tab.Partner?.RefreshImages();
+            }
+        });
+        UiScale.ScalePopup(PalettePopup);
         RestorePlacement();
         FolderSizeWatcher.SetActive(true); // paused while Explorer+ had no window
         SidebarColumn.Width = new GridLength(Math.Clamp(AppSettings.Current.SidebarWidth, 140, 600));

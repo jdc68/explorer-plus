@@ -899,6 +899,11 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         _ = ApplyViewAsync(keepSelection: true);
     }
 
+    public void RefreshImages()
+    {
+        foreach (var i in _all) i.RefreshImage();
+    }
+
     private void ApplyViewMode(ViewMode mode)
     {
         if (_viewMode == mode) return;

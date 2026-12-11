@@ -115,6 +115,16 @@ public sealed class AppSettings
     /// <summary>System, Light or Dark.</summary>
     public string Theme { get; set; } = "System";
 
+    private int _interfaceScale = 100;
+
+    /// <summary>Size of the whole interface in percent, 80 to 150.</summary>
+    public int InterfaceScale { get => _interfaceScale; set => _interfaceScale = UiScale.Clamp(value); }
+
+    private string _accent = AccentColors.Default;
+
+    /// <summary>"System" (Windows' accent) or a colour as #RRGGBB.</summary>
+    public string Accent { get => _accent; set => _accent = AccentColors.Normalize(value); }
+
     /// <summary>Starred files and folders (Ctrl+D), in the order they were starred. Local only.</summary>
     public List<string> Starred { get; set; } = [];
 

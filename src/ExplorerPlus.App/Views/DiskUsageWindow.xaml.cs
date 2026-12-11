@@ -39,6 +39,7 @@ public partial class DiskUsageWindow : Window
     public DiskUsageWindow(string folder, MainWindow? owner)
     {
         InitializeComponent();
+        UiScale.Attach(this);
         _owner = owner;
         _usage = new DiskUsage(folder);
         _usage.Changed += _ => _dirty = true;

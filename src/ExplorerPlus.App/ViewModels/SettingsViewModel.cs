@@ -15,6 +15,11 @@ public sealed record Choice(string Label, string Value)
     public override string ToString() => Label;
 }
 
+public sealed record AccentChoice(string Label, string Value, System.Windows.Media.Brush? Swatch)
+{
+    public override string ToString() => Label;
+}
+
 /// <summary>Backs the Settings window. Every change is applied and saved at once; there is no OK/Cancel.</summary>
 public sealed class SettingsViewModel : ObservableObject
 {
@@ -51,6 +56,51 @@ public sealed class SettingsViewModel : ObservableObject
             Change(() => S.Theme = value.Value);
             App.ApplyTheme();
         }
+    }
+
+    public IReadOnlyList<Choice> Scales { get; } = new[] { 80, 90, 100, 110, 125, 150 }.Select(p => new Choice($"{p}%", p.ToString())).ToList();
+
+    public Choice Scale
+    {
+        get => Scales.FirstOrDefault(c => c.Value == S.InterfaceScale.ToString()) ?? new Choice($"{S.InterfaceScale}%", S.InterfaceScale.ToString());
+        set
+        {
+            if (value is null) return;
+            Change(() => S.InterfaceScale = int.Parse(value.Value));
+            UiScale.Publish();
+        }
+    }
+
+    public IReadOnlyList<AccentChoice> Accents { get; } =
+        [new("Use system setting", AccentColors.Default, null), .. AccentColors.Presets.Select(p => new AccentChoice(p.Name, p.Hex, AccentColors.SwatchBrush(p.Hex)))];
+
+    public AccentChoice? AccentPreset
+    {
+        get => Accents.FirstOrDefault(a => a.Value == S.Accent);
+        set
+        {
+            if (value is null) return;
+            SetAccent(value.Value);
+        }
+    }
+
+    public string AccentText
+    {
+        get => S.Accent;
+        set => SetAccent(value);
+    }
+
+    private void SetAccent(string value)
+    {
+        var accent = AccentColors.Normalize(value);
+        if (accent != S.Accent)
+        {
+            S.Accent = accent;
+            S.NotifyChanged();
+            App.ApplyTheme();
+        }
+        OnPropertyChanged(nameof(AccentText));
+        OnPropertyChanged(nameof(AccentPreset));
     }
 
     public IReadOnlyList<Choice> StartLocations { get; } =

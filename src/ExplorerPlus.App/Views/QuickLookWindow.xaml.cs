@@ -14,6 +14,7 @@ public partial class QuickLookWindow : Window
     public QuickLookWindow(Window owner, TabViewModel tab)
     {
         InitializeComponent();
+        UiScale.Attach(this, resize: false);
         Owner = owner;
         _tab = tab;
         DataContext = _preview;

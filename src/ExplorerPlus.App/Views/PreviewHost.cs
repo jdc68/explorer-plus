@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using ExplorerPlus.App.Services;
 using ExplorerPlus.App.ViewModels;
 using ExplorerPlus.Core.Shell;
 using ExplorerPlus.Core.Threading;
@@ -75,7 +76,8 @@ public sealed class PreviewHost : HwndHost
     private RECT PixelRect()
     {
         var dpi = VisualTreeHelper.GetDpi(this);
-        return new RECT(0, 0, (int)Math.Ceiling(ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY));
+        var scale = UiScale.Factor;
+        return new RECT(0, 0, (int)Math.Ceiling(ActualWidth * dpi.DpiScaleX * scale), (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY * scale));
     }
 
     /// <summary>Handlers that support it get our colours, so a dark app doesn't show a white page.</summary>

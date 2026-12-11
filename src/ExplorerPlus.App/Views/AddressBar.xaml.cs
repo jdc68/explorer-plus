@@ -14,7 +14,11 @@ public partial class AddressBar : UserControl
     private CancellationTokenSource? _suggestCts;
     private bool _settingText;
 
-    public AddressBar() => InitializeComponent();
+    public AddressBar()
+    {
+        InitializeComponent();
+        UiScale.ScalePopup(SuggestionPopup);
+    }
 
     /// <summary>Raised when editing ends so the window can return focus to the file list.</summary>
     public event Action? EditFinished;

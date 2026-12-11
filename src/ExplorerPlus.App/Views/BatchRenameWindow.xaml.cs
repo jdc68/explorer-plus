@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using ExplorerPlus.App.Services;
 using ExplorerPlus.App.ViewModels;
 using ExplorerPlus.Core.Shell;
 
@@ -19,6 +20,7 @@ public partial class BatchRenameWindow : Window
     private BatchRenameWindow(IReadOnlyList<BatchRenameItem> items)
     {
         InitializeComponent();
+        UiScale.Attach(this);
         _items = items;
         Heading.Text = $"Rename {items.Count} item{(items.Count == 1 ? "" : "s")}";
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) };

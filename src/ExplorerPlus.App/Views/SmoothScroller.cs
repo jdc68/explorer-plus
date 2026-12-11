@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using ExplorerPlus.App.Services;
 
 namespace ExplorerPlus.App.Views;
 
@@ -78,8 +79,9 @@ public sealed class SmoothScroller
         _before = null;
         if (_sv.Template?.FindName("PART_ScrollContentPresenter", _sv) is not ScrollContentPresenter scp || scp.ActualWidth < 1 || scp.ActualHeight < 1) return;
         var dpi = VisualTreeHelper.GetDpi(scp);
-        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(scp.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(scp.ActualHeight * dpi.DpiScaleY),
-            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        var scale = UiScale.Factor; // the list is drawn scaled up, so the picture needs the same pixels
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(scp.ActualWidth * dpi.DpiScaleX * scale), (int)Math.Ceiling(scp.ActualHeight * dpi.DpiScaleY * scale),
+            dpi.PixelsPerInchX * scale, dpi.PixelsPerInchY * scale, PixelFormats.Pbgra32);
         bitmap.Render(scp);
         bitmap.Freeze();
         _before = bitmap;
@@ -201,9 +203,8 @@ public sealed class SmoothScroller
 
         protected override void OnRender(DrawingContext dc)
         {
-            var dpi = VisualTreeHelper.GetDpi(this);
             dc.PushTransform(_move);
-            dc.DrawImage(_image, new Rect(0, 0, _image.PixelWidth / dpi.DpiScaleX, _image.PixelHeight / dpi.DpiScaleY));
+            dc.DrawImage(_image, new Rect(0, 0, _image.Width, _image.Height));
             dc.Pop();
         }
     }

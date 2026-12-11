@@ -2,6 +2,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shell;
+using ExplorerPlus.App.Services;
 using ExplorerPlus.App.ViewModels;
 using ExplorerPlus.Interop;
 
@@ -140,7 +142,9 @@ public partial class MainWindow
         RootGrid.Margin = WindowState == WindowState.Maximized && WindowStyle != WindowStyle.None
             ? new Thickness(t.Left, t.Top, t.Right, t.Bottom)
             : new Thickness(0);
-        // Full screen (F11) has no caption buttons to keep clear of.
-        CaptionButtonsColumn.Width = new GridLength(WindowStyle == WindowStyle.None ? 0 : 140);
+        // Full screen (F11) has no caption buttons to keep clear of; they stay their own size while the title bar scales
+        var scale = UiScale.Factor;
+        CaptionButtonsColumn.Width = new GridLength(WindowStyle == WindowStyle.None ? 0 : 140 / scale);
+        if (WindowChrome.GetWindowChrome(this) is { } chrome) chrome.CaptionHeight = 40 * scale;
     }
 }

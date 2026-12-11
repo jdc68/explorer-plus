@@ -49,6 +49,7 @@ public partial class ShelfWindow : Window
     private ShelfWindow()
     {
         InitializeComponent();
+        UiScale.Attach(this);
         List.ItemsSource = _items;
         _items.CollectionChanged += (_, _) => UpdateCount();
         foreach (var path in AppSettings.Current.Shelf) AddItem(path);

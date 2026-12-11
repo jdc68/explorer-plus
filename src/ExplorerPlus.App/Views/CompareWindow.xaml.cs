@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using ExplorerPlus.App.Services;
 using ExplorerPlus.App.ViewModels;
 using ExplorerPlus.Core.Shell;
 using Microsoft.Win32;
@@ -50,6 +51,7 @@ public partial class CompareWindow : Window
     private CompareWindow(string? left, string? right)
     {
         InitializeComponent();
+        UiScale.Attach(this);
         LeftBox.Text = left ?? "";
         RightBox.Text = right ?? "";
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using ExplorerPlus.App.Services;
 
 namespace ExplorerPlus.App.Views;
 
@@ -8,6 +9,7 @@ public partial class PromptWindow : Window
     private PromptWindow(string title, string message, string text, string ok)
     {
         InitializeComponent();
+        UiScale.Attach(this);
         Title = title + " - Explorer+";
         Heading.Text = title;
         Message.Text = message;

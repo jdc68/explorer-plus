@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using ExplorerPlus.App.Services;
 using ExplorerPlus.App.ViewModels;
 using ExplorerPlus.Core.Shell;
 
@@ -19,6 +20,7 @@ public partial class InUseWindow : Window
     private InUseWindow(IReadOnlyList<string> paths, InUseReport? report)
     {
         InitializeComponent();
+        UiScale.Attach(this);
         _paths = paths;
         _report = report;
         Heading.Text = paths.Count == 1 ? $"What is using \u201c{Path.GetFileName(paths[0].TrimEnd('\\'))}\u201d" : $"What is using {paths.Count} items";

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using ExplorerPlus.App.Services;
 using ExplorerPlus.Core.Shell;
 
 namespace ExplorerPlus.App.Views;
@@ -15,6 +16,7 @@ public partial class ChecksumWindow : Window
     private ChecksumWindow(string path)
     {
         InitializeComponent();
+        UiScale.Attach(this);
         Message.Text = $"Reading {Path.GetFileName(path)}. Press Esc to cancel.";
         _progress = new Progress<double>(v => Bar.Value = v);
         Closed += (_, _) =>
