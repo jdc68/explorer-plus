@@ -82,6 +82,11 @@ public sealed class FileOpLog : IFileOperationProgressSink
         lock (_entries) _entries.Add(new FileOpEntry(FileOpKind.Move, source, result));
     }
 
+    internal void RecordDelete(string source, Pidl? recycled)
+    {
+        lock (_entries) _entries.Add(new FileOpEntry(FileOpKind.Delete, source, null, recycled));
+    }
+
     internal void ReportProgress(double fraction) => Progress?.Invoke(Math.Clamp(fraction, 0, 1));
 
     private static string? PathOf(IShellItem? item) => item is null ? null : ShellNative.GetName(item, SIGDN.FILESYSPATH);

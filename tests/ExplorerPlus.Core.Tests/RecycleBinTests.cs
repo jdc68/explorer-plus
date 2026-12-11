@@ -28,6 +28,15 @@ public class RecycleBinTests
 
             Assert.True(restored);
             Assert.True(File.Exists(file));
+
+            // undelete leaves the $I file behind here, so take it out of the user's bin
+            var binPath = await StaWorkerPool.General.Run(() =>
+            {
+                using var native = recycled.ToNative();
+                return ShellNative.GetName(native.Ptr, Interop.SIGDN.FILESYSPATH);
+            });
+            if (binPath is not null && binPath.Contains(@"\$Recycle.Bin\S-", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(binPath).StartsWith("$R"))
+                File.Delete(Path.Combine(Path.GetDirectoryName(binPath)!, "$I" + Path.GetFileName(binPath)[2..]));
         }
         finally
         {

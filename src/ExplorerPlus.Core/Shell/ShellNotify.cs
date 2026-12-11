@@ -12,6 +12,17 @@ public static class ShellNotify
 
     public static void UpdateDir(string folder) => Send(SHCNE.UPDATEDIR, folder);
 
+    // the bin is virtual, so it is told by PIDL; STA only
+    public static void RecycleBinChanged()
+    {
+        if (ShellNative.TryParse(ShellLocation.Known.RecycleBin) is { } bin)
+        {
+            using var native = bin.ToNative();
+            Shell32.SHChangeNotify((int)SHCNE.UPDATEDIR, SHCNF.IDLIST | SHCNF.FLUSHNOWAIT, native.Ptr, IntPtr.Zero);
+        }
+        Shell32.SHUpdateRecycleBinIcon();
+    }
+
     private static void Send(SHCNE kind, string path1, string? path2 = null) =>
         Shell32.SHChangeNotifyPath((int)kind, SHCNF.PATHW | SHCNF.FLUSHNOWAIT, path1, path2);
 }

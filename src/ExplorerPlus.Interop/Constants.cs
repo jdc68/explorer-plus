@@ -108,6 +108,7 @@ public enum SHCNE : int
 
 public static class SHCNF
 {
+    public const uint IDLIST = 0x0000;
     public const uint PATHW = 0x0005;
     public const uint FLUSHNOWAIT = 0x2000;
 }

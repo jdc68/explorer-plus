@@ -21,10 +21,10 @@ public static class FileOperations
     public static async Task<FileOpResult> MoveAsync(IReadOnlyList<Pidl> items, Pidl destination, IntPtr owner, FileOpLog? log = null)
     {
         var rest = items;
-        var paths = await StaWorkerPool.General.Run(() => FileSystemPaths(items, destination));
-        if (paths is not null)
+        var (sources, folder) = await StaWorkerPool.General.Run(() => (PathsOf(items), PathOf(destination)));
+        if (sources is not null && folder is not null)
         {
-            var moved = await Task.Run(() => FastMove.Run(paths.Value.Sources, paths.Value.Destination, log));
+            var moved = await Task.Run(() => FastMove.Run(sources, folder, log));
             if (moved.Count == items.Count) return FileOpResult.Succeeded;
             rest = items.Where((_, i) => !moved.Contains(i)).ToList();
         }
@@ -36,31 +36,53 @@ public static class FileOperations
         });
     }
 
-    private static (List<string> Sources, string Destination)? FileSystemPaths(IReadOnlyList<Pidl> items, Pidl destination)
+    private static string? PathOf(Pidl pidl)
     {
-        string? PathOf(Pidl pidl)
-        {
-            using var native = pidl.ToNative();
-            return ShellNative.GetName(native.Ptr, SIGDN.FILESYSPATH);
-        }
+        using var native = pidl.ToNative();
+        return ShellNative.GetName(native.Ptr, SIGDN.FILESYSPATH);
+    }
 
-        if (PathOf(destination) is not { } folder) return null;
-        var sources = new List<string>();
+    private static List<string>? PathsOf(IReadOnlyList<Pidl> items)
+    {
+        var paths = new List<string>(items.Count);
         foreach (var item in items)
         {
             if (PathOf(item) is not { } path) return null;
-            sources.Add(path);
+            paths.Add(path);
         }
-        return (sources, folder);
+        return paths;
     }
 
-    public static Task<FileOpResult> DeleteAsync(IReadOnlyList<Pidl> items, IntPtr owner, bool permanent, bool confirm = true, FileOpLog? log = null) =>
-        Run(owner, log, (permanent ? FOF.WANTNUKEWARNING | FOF.FOFX_SHOWELEVATIONPROMPT : BaseFlags | FOF.FOFX_RECYCLEONDELETE)
+    // what the fast path couldn't recycle is left for the shell
+    private static async Task<IReadOnlyList<Pidl>> RecycleFastAsync(IReadOnlyList<Pidl> items, bool confirm, FileOpLog? log)
+    {
+        if (items.Count == 0) return items;
+        var paths = await StaWorkerPool.General.Run(() => PathsOf(items));
+        if (paths is null) return items;
+        var done = await Task.Run(() => FastRecycle.Run(paths, confirm, log));
+        if (done.Count == 0) return items;
+        await StaWorkerPool.General.Run(() =>
+        {
+            if (log is not null)
+                foreach (var item in done)
+                    log.RecordDelete(item.Source, Shell32.SHSimpleIDListFromPath(item.BinPath) is var p && p != IntPtr.Zero ? Pidl.TakeNative(p) : null);
+            ShellNotify.RecycleBinChanged();
+        });
+        var taken = done.Select(d => d.Index).ToHashSet();
+        return items.Where((_, i) => !taken.Contains(i)).ToList();
+    }
+
+    public static async Task<FileOpResult> DeleteAsync(IReadOnlyList<Pidl> items, IntPtr owner, bool permanent, bool confirm = true, FileOpLog? log = null)
+    {
+        var rest = permanent ? items : await RecycleFastAsync(items, confirm, log);
+        if (rest.Count == 0) return FileOpResult.Succeeded;
+        return await Run(owner, log, (permanent ? FOF.WANTNUKEWARNING | FOF.FOFX_SHOWELEVATIONPROMPT : BaseFlags | FOF.FOFX_RECYCLEONDELETE)
                    | (confirm ? 0 : FOF.NOCONFIRMATION), (op, keep) =>
         {
-            var array = keep.Add(ShellItemArray.Create(items));
+            var array = keep.Add(ShellItemArray.Create(rest));
             Check(op.DeleteItems(array.Ptr));
         });
+    }
 
     public static Task<FileOpResult> RenameAsync(Pidl item, string newName, IntPtr owner, FileOpLog? log = null) =>
         Run(owner, log, BaseFlags, (op, keep) =>
@@ -94,15 +116,19 @@ public static class FileOperations
             Check(op.NewItem(folder, FileAttr.NORMAL, name, null, IntPtr.Zero));
         });
 
-    // one operation for a folder sync: what gets replaced or removed goes to the Recycle Bin first, then each copy
+    // a folder sync: what gets replaced or removed goes to the Recycle Bin first, then each copy
     // lands in its own folder; the user already confirmed all of it
-    public static Task<FileOpResult> SyncAsync(IReadOnlyList<Pidl> deletes, IReadOnlyList<(Pidl Item, Pidl Destination)> copies, IntPtr owner, FileOpLog? log = null) =>
-        Run(owner, log, BaseFlags | FOF.FOFX_RECYCLEONDELETE | FOF.NOCONFIRMATION, (op, keep) =>
+    public static async Task<FileOpResult> SyncAsync(IReadOnlyList<Pidl> deletes, IReadOnlyList<(Pidl Item, Pidl Destination)> copies, IntPtr owner, FileOpLog? log = null)
+    {
+        var rest = await RecycleFastAsync(deletes, confirm: false, log);
+        if (rest.Count == 0 && copies.Count == 0) return FileOpResult.Succeeded;
+        return await Run(owner, log, BaseFlags | FOF.FOFX_RECYCLEONDELETE | FOF.NOCONFIRMATION, (op, keep) =>
         {
-            if (deletes.Count > 0) Check(op.DeleteItems(keep.Add(ShellItemArray.Create(deletes)).Ptr));
+            if (rest.Count > 0) Check(op.DeleteItems(keep.Add(ShellItemArray.Create(rest)).Ptr));
             foreach (var (item, destination) in copies)
                 Check(op.CopyItem(keep.Add(ShellNative.CreateItem(item)), keep.Add(ShellNative.CreateItem(destination)), null, IntPtr.Zero));
         });
+    }
 
     /// <summary>Copies one item into a folder under a new name.</summary>
     public static Task<FileOpResult> CopyAsAsync(Pidl item, Pidl destination, string newName, IntPtr owner, FileOpLog? log = null) =>

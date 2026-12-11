@@ -69,6 +69,10 @@ public static class Shell32
     [DllImport(Dll, CharSet = CharSet.Unicode)]
     public static extern IntPtr ILCreateFromPathW(string pszPath);
 
+    // builds the PIDL from the path alone, without asking the folder
+    [DllImport(Dll, CharSet = CharSet.Unicode)]
+    public static extern IntPtr SHSimpleIDListFromPath(string pszPath);
+
     [DllImport(Dll)]
     public static extern void ILFree(IntPtr pidl);
 
@@ -101,6 +105,15 @@ public static class Shell32
 
     [DllImport(Dll, EntryPoint = "SHChangeNotify", CharSet = CharSet.Unicode)]
     public static extern void SHChangeNotifyPath(int wEventId, uint uFlags, string? dwItem1, string? dwItem2);
+
+    [DllImport(Dll)]
+    public static extern void SHUpdateRecycleBinIcon();
+
+    public const uint SSF_NOCONFIRMRECYCLE = 0x8000;
+    public const uint SHELLFLAGSTATE_NoConfirmRecycle = 0x4;
+
+    [DllImport(Dll)]
+    public static extern void SHGetSettings(out uint lpsfs, uint dwMask);
 
     /// <summary>Groups the taskbar button and jump list under one id; the installer's Start menu shortcut carries the same id.</summary>
     [DllImport(Dll, CharSet = CharSet.Unicode)]
