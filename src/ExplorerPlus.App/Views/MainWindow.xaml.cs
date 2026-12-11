@@ -1111,6 +1111,7 @@ public partial class MainWindow : Window
     private const int CmdDiskUsage = ShellContextMenu.FirstCustomId + 18;
     private const int CmdShelf = ShellContextMenu.FirstCustomId + 19;
     private const int CmdCleanup = ShellContextMenu.FirstCustomId + 25;
+    private const int CmdChecksum = ShellContextMenu.FirstCustomId + 26;
     private const int CmdCompressBase = ShellContextMenu.FirstCustomId + 20; // + (int)ArchiveFormat
     private const int CmdTagBase = ShellContextMenu.FirstCustomId + 200;
     private const int CmdChoiceLimit = 50;
@@ -1283,6 +1284,9 @@ public partial class MainWindow : Window
             case MenuResultKind.Custom when result.CustomId == CmdWhatIsUsing:
                 ShowWhatIsUsing(items);
                 break;
+            case MenuResultKind.Custom when result.CustomId == CmdChecksum:
+                ShowChecksum(items);
+                break;
             case MenuResultKind.Custom when result.CustomId == CmdCleanup:
                 CleanUp(items[0].Entry.Path);
                 break;
@@ -1342,6 +1346,7 @@ public partial class MainWindow : Window
                 custom.Add(new CustomMenuItem { Text = paths.Count == 1 ? "Extract here" : "Extract each here", Id = CmdExtract });
             if (paths.Count > 1) custom.Add(new CustomMenuItem { Text = $"Rename {paths.Count} items…\tF2", Id = CmdBatchRename });
             custom.Add(new CustomMenuItem { Text = "What is using this?", Id = CmdWhatIsUsing });
+            if (CanChecksum(items)) custom.Add(new CustomMenuItem { Text = "SHA-256 checksum", Id = CmdChecksum });
         }
         if (items is [{ IsFolder: true, Entry.Path: { } folder }] && Path.IsPathFullyQualified(folder))
         {
@@ -1391,6 +1396,8 @@ public partial class MainWindow : Window
             menu.Items.Add(MenuEntry("Remove from Recent", null, async () => await ViewModel.RemoveFromRecentAsync(items), null));
         if (items.All(i => i.Entry.Path is not null))
             menu.Items.Add(MenuEntry("What is using this?", null, () => ShowWhatIsUsing(items), null));
+        if (CanChecksum(items))
+            menu.Items.Add(MenuEntry("SHA-256 checksum", null, () => ShowChecksum(items), null));
         menu.Items.Add(new Separator());
         menu.Items.Add(MenuEntry("Delete", "Delete", async () => await ViewModel.DeleteAsync(items, permanent: false), null));
         menu.IsOpen = true;

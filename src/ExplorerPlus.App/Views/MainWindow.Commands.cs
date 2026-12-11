@@ -388,6 +388,7 @@ public partial class MainWindow
         if (inFolder) list.Add(new PaletteEntry("Recent changes in this folder", () => ShowRecentChanges(here: true), null, tab!.Location!.FileSystemPath, SidebarViewModel.RecentGlyph));
         if (paths.Count == selection.Count && paths.Count > 0)
             Add("What is using this?", () => ShowWhatIsUsing(selection), null, "");
+        if (CanChecksum(selection)) Add("SHA-256 checksum", () => ShowChecksum(selection), null, "\uE72E");
         if (paths.Count == selection.Count && paths.Count > 0)
         {
             foreach (var format in new[] { ArchiveFormat.Zip, ArchiveFormat.SevenZip, ArchiveFormat.TarGz })
