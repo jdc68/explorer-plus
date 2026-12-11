@@ -4,14 +4,15 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 ## Status (18 Nov 2026)
 
-- **Now:** nothing; I28 to I37, the loose ends turned into steps on 8 Dec 2026, are done. The next step is whatever the user picks.
+- **Now:** nothing; I28 to I37, the loose ends turned into steps on 8 Dec 2026, and I38 (#31) are done. The next step is whatever the user picks.
+- **Proposed, order not yet confirmed (11 Dec 2026):** I39, I40, I42 to I46 and I49, from a comparison with another file manager's code (section 6, "Ideas from a comparison"). Quick wins first (I39, I40, I42, I43), then the fast Recycle Bin and delete (I44, I45), search (I46), and parallel copy last (I49). I41 and I48 (tabs) and I47 (the text viewer) are in the backlog, far off.
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57), I37 (0.1.58). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57), I37 (0.1.58), I38 (0.1.59, [#31](https://github.com/jdc68/explorer-plus/issues/31)). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
-- A new step takes the next free number (I38 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
+- A new step takes the next free number (I50 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
 - A step's "Decide with the user" lines are settled before it is built.
 - When a step is done, its spec and write-up (what was built, findings, how it was checked) move to HISTORY.md. Its "not tried by hand" items go to "Open checks" and anything left for later to "Loose ends". Section 7 is updated when files are added, section 8 when something is measured, and section 5 when the user makes a decision that must hold.
 
@@ -47,7 +48,7 @@ Microsoft has acknowledged most of this (Feedback Hub's #1 Explorer request is "
 3. **Lazy everything**: icons, thumbnails, sizes, metadata, shell menus load only for visible items, off-thread, cached.
 4. **Keyboard-first, mouse-friendly**: every action has a shortcut and appears in a command palette.
 5. **Sensible defaults**: extensions and hidden files visible, opens to a useful start page, no ads or cloud nagging.
-6. **Plays well with Windows**: uses the real shell for recycle bin, undo-compatible operations, drag-and-drop with other apps, and the native context menu when you ask for it.
+6. **Plays well with Windows**: uses the real shell for recycle bin, undo-compatible operations, drag-and-drop with other apps, and the native context menu when you ask for it. This is the base that was built. Since 11 Dec 2026 improvements may go around the shell where it is slow (section 5).
 
 ## 4. Scope: a full Explorer replacement first, power features second
 
@@ -132,6 +133,7 @@ Speed comes from a hybrid:
 
 Hidden menu entries stay reachable with Shift+right-click, which shows the full, unfiltered menu.
 
+- **Improvements may go around the shell** (11 Dec 2026, with the user): the base that does everything through the real shell (`IFileOperation`) is built, so from now on improvements and extra features may leave principle 6 where it costs speed. The fast paths of I42 to I45 and I49 (own move, Recycle Bin, permanent delete, parallel copy) are simply part of the app: no setting turns them off. They still hand any conflict, error or case they don't recognise to `IFileOperation`.
 - **Files in use** (17 Nov 2026, I16): when a delete fails because an app has the file open, "Force delete" first asks that app to close (Restart Manager, so it can save) and only ends it after a second confirmation, then deletes again. It shows only after a failed delete, never as a menu entry of its own. There is no "Delete on next restart". Apps of other Windows users, apps running as administrator, services, Windows Explorer and Windows itself are named but never closed (no UAC prompt is offered for them).
 - **Open file location never replaces the tab you're in** (18 Nov 2026, I26): inside Explorer+ it always opens a new tab next to the current one; from another app ("Show in folder", `/select,`, or the shell navigating an Explorer+ window) it opens a new window, whatever "Open folders from other apps in a new tab" says. A folder that is already open in a tab or pane is still shown there instead (#29, I25).
 
@@ -143,6 +145,78 @@ From the 14 Nov 2026 brainstorm, in the order chosen with the user (not GitHub i
 
 I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 2026 (the user asked to tackle them one by one): bugs first, then the release flake, accessibility, the missing live updates, and the performance work last, since it is the biggest.
 
+### Ideas from a comparison (11 Dec 2026, proposed; none started)
+
+From reading how another open-source file manager (Arke, AGPL-3.0) differs from Explorer+. Only its ideas and the Windows formats and APIs it uses go into these specs, never its code: each step is written from Windows' documented behaviour (the `$I` file layout, `MoveFileExW`, `CopyFile2`). Its speed figures come from its README and weren't measured here, so each fast path starts with a measurement on this machine.
+
+Already in Explorer+, so not added: the Shelf (I21, 0.1.41) and extracting RAR, 7z and tar archives through Windows' `tar.exe` (`Core/Shell/Archives.cs`). The command palette's fuzzy match, the instant-search index, the drive facts (SSD or not) and the undo records exist too, and are the starting points below.
+
+Order is by value for the work: quick wins first, the biggest and riskiest last. Estimates are from the comparison, not from a spike.
+
+**Shared rules for the fast paths (I42 to I45, I49).** They go around `IFileOperation`, so each one:
+- Qualifies only a clear case (local NTFS, one volume, no name conflicts, no elevation needed) and hands everything else, and any error, to `IFileOperation`, which keeps the conflict dialogs, the UAC prompt and the Recycle Bin rules.
+- Tells the shell itself through `SHChangeNotify` (path form) for each item and, where the shell merges events, for the folder (`UPDATEDIR`), or lists on `SHChangeNotifyRegister` (every tab, the sidebar, the Recycle Bin view) go stale. Today `SHChangeNotify` is called only for `ASSOCCHANGED` (`DefaultFileManager.cs`), and I38 already showed the shell drops or merges delete events for big operations (`Services/DeletedPaths`). **Groundwork, built with I42:** a small notify helper in Core (path-based `SHChangeNotify` for create, delete, rename and update-dir, with the P/Invoke in `Interop/NativeMethods.cs`), tested by the way `SearchDeleteTests` is, with a real `ShellChangeWatcher`.
+- Writes its own undo record (`UndoService`), since the `FileOpLog` is fed by `IFileOperationProgressSink` and gets nothing from a direct call.
+- Is measured before and after on this machine (`installer/perf.ps1`'s way), and is covered by a test in `FileOperationTests`.
+- Costs, said plainly: no Windows progress or conflict dialog on the fast path (Explorer+ shows its own progress), and no per-file on-access pass by the antivirus on the files it only renames.
+- **Decided (11 Dec 2026):** they trade principle 6 (the real shell does every operation) for speed, and that is accepted. No setting; they are part of the app (section 5).
+
+*Quick wins*
+
+**I39: SHA-256 in the item menu (about half a day).**
+- Nothing in the app offers a checksum; the only hashing is `DuplicateFinder` (`IncrementalHash`, SHA-256, `Core/Shell/DuplicateFinder.cs`).
+- Add "SHA-256" to the file item menu (`MainWindow.xaml.cs`, the menu built around `MenuEntry`) and to the palette (`MainWindow.Commands.cs`). It reads the file on a background thread with progress for big files and Esc to cancel, shows the hash in a prompt (`PromptWindow`) and copies it to the clipboard. A second step, if wanted: paste a hash to compare.
+- Decided (11 Dec 2026): Windows' File Explorer has no checksum entry of its own (only PowerShell's `Get-FileHash` and `certutil`), so SHA-256 only, no MD5 or SHA-1.
+
+**I40: interface scale and accent colour (1–2 days).**
+- Today `AppSettings.Theme` is System, Light or Dark (`AppSettings.cs`); the accent is Windows' and Ctrl+wheel zooms only the file list's icon sizes. Nothing scales the interface.
+- Scale 80–150% in Settings ▸ Appearance: a layout transform on the window content or font sizes through the theme resources. Needs a check of what is crisp (text, icons) and of the windows that aren't the main one (Quick Look, Shelf, Settings, hover popup, disk usage, compare, batch rename).
+- Accent: a colour picker with "System" as the default; first check whether the .NET 9 Fluent theme can take an accent override through its resources or only follows Windows.
+- It changes row heights, so run `installer/perf.ps1` afterwards (section 8).
+
+**I42: move inside one volume without the shell (2–3 days).**
+- `FileOperations.MoveAsync` (`Core/Shell/FileOperations.cs`) always uses `IFileOperation.MoveItems`. Called from `MainViewModel.TransferAsync` through `TransferQueue`, so paste, drag between panes and the Shelf share it.
+- When source and destination are on the same volume (volume GUID, the way `DriveService` and the dedup of drives already compare them), no destination name exists, the destination isn't inside the source and nothing needs elevation, rename each top-level item with `MoveFileExW`. Any failure, and any conflict, sends the whole batch to `IFileOperation` unchanged.
+- Undo: `MoveRecord` exists (`UndoService.cs`: current path and previous folder), so build it directly. Then notify through the shared helper (rename item or folder, update-dir of both folders).
+- Includes the shared notify helper (above), so it comes first among the fast paths.
+
+**I43: one queue per physical disk (1–2 days).**
+- `TransferQueue` runs one job at a time app-wide: `Enqueue` starts a job only when `RunningCount == 0`, and `Start` picks the next queued job only when nothing runs. Two copies on different disks wait for each other for no reason.
+- Give each job the volumes it touches (source and destination), resolve each volume to its physical disk (`IOCTL_STORAGE_GET_DEVICE_NUMBER`; `DriveService.QueryDisk` already opens the volume for the seek-penalty check) and start a queued job as soon as no running job shares a disk. Network paths key by host, and anything unknown runs alone, as today. `Enqueue` gets the paths as a new argument.
+- The transfers list and `Summary` already count several running jobs. Check the taskbar progress and the transfers button with two jobs at once.
+- Decided (11 Dec 2026): jobs on different physical disks run at the same time, jobs on one disk wait in line (two partitions of one disk count as one disk), and "Run now" stays as it is.
+
+*Big ones*
+
+**I44: Recycle Bin without the shell (1–2 weeks; the biggest daily gain).**
+- Delete in `FileOperations.DeleteAsync` goes through `IFileOperation` with `FOFX_RECYCLEONDELETE`, which is slow for many files (the comparison's README claims 47 s against 0.2 s for 20,000 files; measure it here first, as a spike).
+- Fast path before `DeleteAsync`: for items on one fixed local NTFS volume, rename each to `X:\$Recycle.Bin\<user SID>\$R<random><ext>` and write the matching `$I<random><ext>` (version 2: version, original size, deletion time as FILETIME, path length, UTF-16 path). A folder's size field is the total of what is inside: take it from the index's folder totals when the service covers the volume, else walk it.
+- Falls back to `IFileOperation` when: the volume's bin is off or the item is bigger than the bin's capacity (read the per-volume settings under `HKCU\...\Explorer\BitBucket\Volume`), the bin folder for the user is missing, access is denied or the item is in use (so the UAC prompt and the Force delete of I16 still work), the path is too long, or the volume is a network, removable or non-NTFS one.
+- Undo: `RecycledRecord` needs the bin item for "undelete"; `RecycleBin.BinItemsFor` (`LocationActions.cs`) already finds it from the `$R…` path, so the record is built from the `$R` paths we wrote. Notify: delete for each source, update-dir for the Recycle Bin, and refresh the bin's full/empty icon. Callers to cover: `MainViewModel.DeleteAsync`, `CreatedRecord.RevertAsync`, folder sync, Disk usage's delete.
+- Tests on a scratch NTFS folder: the bin lists the items with the right original path, size and date, Restore (`undelete`) puts them back, Empty Recycle Bin removes them, and an item bigger than the capacity falls back.
+- Decided: no setting and no floor; every delete that qualifies takes the fast path.
+
+**I45: permanent delete with our own walk (about a week).**
+- Shift+Del runs `IFileOperation.DeleteItems` with the nuke warning. A tree like `node_modules`, with thousands of folders and junctions, takes minutes.
+- Own delete: the shell's confirmation replaced by our own prompt (`PromptWindow`), then a bottom-up walk on several threads with `\\?\` paths, read-only attributes cleared, the thread in background I/O mode (the way `FolderSizeService` does with `THREAD_MODE_BACKGROUND_BEGIN`), and junctions and symlinks removed as links, never followed. Progress through the taskbar and the status bar like other operations.
+- Failures (in use, access denied) are collected and handed to the Files in use flow of I16 (`FileLocks`, `InUseReport`), not lost. Elevation needs go to `IFileOperation`.
+- Notify through the shared helper and `DeletedPaths` (I38). No undo, as now.
+- Decided (11 Dec 2026): our own confirmation looks like Windows' but with numbers: "Permanently delete 3 items (1.2 GB)? This can't be undone." with Delete and Cancel; for a folder it also says how many files are inside. No typed word for big deletes, and never without asking.
+
+**I46: typo-tolerant search and better ranking (about a week).**
+- Checked against the code: `IndexQuery` (`Indexing/IndexQuery.cs`) matches words as exact substrings, wildcards (`*`, `?`) or path words, and ranks hits only as whole name, prefix or other (`MatchesName`, rank 0 to 2). Folder scopes are not a `Contains` on paths: `VolumeIndex` marks records in or out of scope by tree walk, so that part needs no change.
+- `FuzzyMatch` (`Core/Navigation`) scores in-order letters (prefix, word start, run, scattered); it doesn't forgive a typo or a swapped pair. Core can use Indexing but not the other way round, so it moves into Indexing, and the palette (`MainWindow.Commands.cs`) keeps calling it.
+- Plan: (1) a typo pass (one wrong, missing or swapped letter) only when the exact pass finds fewer than a handful of hits, so the 100,000-file speed of the parallel substring pass is untouched; a request flag, so `IndexProtocol` and the service version change (the Settings "Update" button covers the old-service case); (2) client-side re-ranking of the returned hits in `IndexSearch` (Core): files opened through Explorer+ before, kept in a small local store like `FrequentFolders` does for folders, and hits under the user's profile ahead of system folders. Per-user usage stays in the app because the service runs as LocalSystem for every user.
+- Measure on a big index (section 8 style) and add the cases to `IndexTests`.
+- Decided (11 Dec 2026): typo matching is automatic but only when the exact pass finds fewer than five hits; exact hits stay above the similar ones.
+
+**I49: parallel copy on SSDs (2–3 weeks; last and riskiest).**
+- Today every copy is one `IFileOperation.CopyItems`, which copies file by file.
+- Fast path only when source and destination are both SSDs (`DriveService.QueryDisk` has the seek-penalty answer, to be exposed as a value, not just a label) and the destination folder is new or has no name clash (checked before the first byte): `CopyFile2` on several threads, with a progress callback for our own progress and Esc. Cloud placeholder files are left to the shell (reading them would download them, section 1). Any error stops the fast path and hands the rest to `IFileOperation`, which shows its conflict dialog.
+- Needs its own progress display (the shell's isn't there): the transfers button, the taskbar and a small progress window with speed.
+- Undo: `CreatedRecord` (copies go to the Recycle Bin). Notify through the shared helper.
+- Do a spike first (10,000 small files and a few big ones, both ways, on this machine). If the gain is small, drop the step.
+
 ### Backlog and postponed
 
 **I14: Save and Open dialogs (backlog; not in active development).**
@@ -151,6 +225,15 @@ I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 
   - A dialog helper: Explorer+ notices a file dialog in the foreground (UI Automation or a `WinEvent` hook, no injection) and offers its open folders, pins and recent folders; picking one sends the path to the dialog's address field. This is how Listary and similar tools work.
   - A hotkey in the dialog that jumps it to the folder in the active Explorer+ window.
   - "Show in folder" after a download is a different path (`SHOpenFolderAndSelectItems`, or the browser starting `explorer.exe`), handled in I6.
+
+**I41 and I48: pinned tabs and a vertical tab strip (backlog, far off; the user said on 11 Dec 2026 not to do them now).** Both came from the comparison with another file manager. Their numbers stay reserved.
+- **I41: pinned tabs (2–4 days).** `TabViewModel` and the title-bar strip (`MainWindow.xaml`, `MainWindow.Tabs.cs`) have no pinned state. A pinned tab would sit first, show only its icon, have no close button, ignore "Close others" and move between windows with tab drag. Needs a decision first: section 5 says a closed window's tabs are gone, so would pinned tabs be the one exception?
+- **I48: vertical tab strip (about a week, after I41).** A strip in the window body beside the sidebar, with an icon-only collapsed width and a setting for tabs on top or on the side. Touches `MainWindow.xaml`, `MainWindow.Tabs.cs` and `MainWindow.Panes.cs`.
+
+**I47: big text files with syntax colours (backlog, far off; the user said on 11 Dec 2026 to leave it).** Its number stays reserved.
+- `PaneViewModel` reads at most 256 KB for the preview pane (`TextLimit`), the hover preview 64 KB, 8,000 characters and 200 lines (`HoverPreview.cs`); `PreviewLoader.ReadText` returns `TextContent` with a `Truncated` flag and the pane adds "…". There is no colouring.
+- Sketch: a viewer for Quick Look and the preview pane that reads a window of the file (a line index built in the background, only the visible lines decoded, with the encoding detection `ReadText` already has), so a gigabyte log opens at once; Ctrl+F inside; colours for the common kinds (JSON, XML and HTML, C-like code, Markdown, INI, SQL, PowerShell, Python, logs) on the visible lines only. Read on the `Preview` or `General` STA pool, never the UI thread.
+- Open question: own light tokenizers (proposed) or a permissive-licence library.
 
 **M7: remote locations and plugins (postponed; not scheduled).** It comes after the queue above, when the user asks.
 - SFTP, WebDAV and S3 as locations in the sidebar and address bar, listed and browsed like folders, with copy, move and delete going through the same queue.
@@ -249,7 +332,7 @@ src/ExplorerPlus.App           WPF, .NET 9 Fluent theme; Program (single instanc
                                InUseReport
   Services/                    AppSettings, AppPaths, SingleInstance, Background, FolderViewStore, IconCache,
                                ThumbnailService, PreviewLoader, FolderSizeWatcher, ShellChangeWatcher, UndoService,
-                               TransferQueue, CutItems, Stars, Tags, Workspaces, QuickAccess, QuickAccessSync,
+                               TransferQueue, CutItems, DeletedPaths, Stars, Tags, Workspaces, QuickAccess, QuickAccessSync,
                                FrequentFolders, JumpLists, ShellWindowRegistration + ShellWindowSite, IndexServiceSetup,
                                PerfProbe
 installer/                     WiX 5 per-user MSI (Package.wxs), build.ps1 (build, install, release), perf.ps1,
