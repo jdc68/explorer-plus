@@ -199,9 +199,9 @@ public sealed class ItemViewModel : ObservableObject
     }
 
     // tags or the repository changed: read these columns again when they're shown
-    public void ForgetCustomColumns()
+    public void ForgetCustomColumns(string? only = null)
     {
-        var custom = _props?.Keys.Where(ColumnCatalog.IsCustom).ToList();
+        var custom = _props?.Keys.Where(k => only is null ? ColumnCatalog.IsCustom(k) : k == only).ToList();
         if (custom is not { Count: > 0 }) return;
         foreach (var k in custom) _props!.Remove(k);
         OnPropertyChanged("Item[]");

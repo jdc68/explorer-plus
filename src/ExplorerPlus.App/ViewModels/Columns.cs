@@ -80,18 +80,23 @@ public static class ColumnCatalog
 
     public static ColumnDef? Get(string id) => ById.GetValueOrDefault(id);
 
-    public static List<string> DefaultFor(FolderContent content, LocationKind kind) => kind switch
+    public static List<string> DefaultFor(FolderContent content, LocationKind kind, bool git = false)
     {
-        LocationKind.ThisPC => [Name, Type, "System.Capacity", "System.FreeSpace", SpaceUsed],
-        LocationKind.Home => [Name, Modified, Folder],
-        LocationKind.Search => [Name, Modified, Type, Size, Folder],
-        LocationKind.RecycleBin => [Name, "System.Recycle.DeletedFrom", "System.Recycle.DateDeleted", Size, Type],
-        _ => content switch
+        List<string> columns = kind switch
         {
-            FolderContent.Music => [Name, "System.Media.Duration", Modified, Type, Size],
-            FolderContent.Pictures => [Name, PictureDate, "System.Image.Dimensions", Type, Size],
-            FolderContent.Videos => [Name, Modified, Type, Size, "System.Media.Duration"],
-            _ => [Name, Modified, Type, Size],
-        },
-    };
+            LocationKind.ThisPC => [Name, Type, "System.Capacity", "System.FreeSpace", SpaceUsed],
+            LocationKind.Home => [Name, Modified, Folder],
+            LocationKind.Search => [Name, Modified, Type, Size, Folder],
+            LocationKind.RecycleBin => [Name, "System.Recycle.DeletedFrom", "System.Recycle.DateDeleted", Size, Type],
+            _ => content switch
+            {
+                FolderContent.Music => [Name, "System.Media.Duration", Modified, Type, Size],
+                FolderContent.Pictures => [Name, PictureDate, "System.Image.Dimensions", Type, Size],
+                FolderContent.Videos => [Name, Modified, Type, Size, "System.Media.Duration"],
+                _ => [Name, Modified, Type, Size],
+            },
+        };
+        if (git && kind == LocationKind.Folder) columns.Add(Git);
+        return columns;
+    }
 }

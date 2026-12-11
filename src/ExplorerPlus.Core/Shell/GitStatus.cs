@@ -15,7 +15,10 @@ public static class GitStatus
 
     private static readonly ConcurrentDictionary<string, (string? Root, long At)> Roots = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, (Task<Snapshot?> Task, long At)> Snapshots = new(StringComparer.OrdinalIgnoreCase);
-    private static volatile bool _noGit;
+    private static long _noGitAt;
+
+    internal static string Executable { get; set; } = "git";
+    internal static TimeSpan NoGitRetry { get; set; } = TimeSpan.FromMinutes(1);
 
     internal sealed class Snapshot
     {
@@ -34,8 +37,9 @@ public static class GitStatus
     // null when the item isn't in a repository or git can't be run
     public static async Task<GitState?> GetAsync(string path, bool isFolder, CancellationToken ct = default)
     {
-        if (_noGit) return null;
-        var root = FindRoot(isFolder ? path : Path.GetDirectoryName(path) ?? path);
+        if (NoGit) return null;
+        var folder = isFolder ? path : Path.GetDirectoryName(path) ?? path;
+        var root = KnownRoot(folder, out var known) ? known : await Task.Run(() => FindRoot(folder), ct).ConfigureAwait(false);
         if (root is null) return null;
         var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
         if (relative == ".") return null;
@@ -45,6 +49,53 @@ public static class GitStatus
     }
 
     public static void Invalidate() => Snapshots.Clear();
+
+    public static void Invalidate(string root) => Snapshots.TryRemove(root, out _);
+
+    // installing git doesn't need a restart
+    private static bool NoGit
+    {
+        get
+        {
+            var at = Interlocked.Read(ref _noGitAt);
+            return at != 0 && Environment.TickCount64 - at < NoGitRetry.TotalMilliseconds;
+        }
+    }
+
+    // the repository of a folder on a local drive; null outside one, inside .git and on network drives
+    public static string? RepositoryOf(string folder)
+    {
+        if (!IsLocal(folder) || FindRoot(folder) is not { } root) return null;
+        var relative = Path.GetRelativePath(root, folder).Replace('\\', '/');
+        return relative == ".git" || relative.StartsWith(".git/", StringComparison.OrdinalIgnoreCase) ? null : root;
+    }
+
+    // never on a drive root, where git status would read the whole drive
+    public static bool ShowsColumnIn(string folder, string? root) => root is not null && !IsDriveRoot(folder) && !IsDriveRoot(root);
+
+    private static bool IsDriveRoot(string path) => path.TrimEnd('\\').Length <= 2;
+
+    private static bool IsLocal(string folder)
+    {
+        if (folder.Length < 3 || folder[1] != ':' || !char.IsAsciiLetter(folder[0])) return false;
+        try { return new DriveInfo(folder[..1]).DriveType is DriveType.Fixed or DriveType.Removable or DriveType.Ram; }
+        catch { return false; }
+    }
+
+    // where HEAD and index are: .git, or the folder a worktree's or submodule's .git file names
+    internal static string? GitDir(string root)
+    {
+        var dotGit = Path.Combine(root, ".git");
+        if (Directory.Exists(dotGit)) return dotGit;
+        try
+        {
+            var line = File.ReadLines(dotGit).FirstOrDefault();
+            if (line is null || !line.StartsWith("gitdir:", StringComparison.Ordinal)) return null;
+            var dir = Path.GetFullPath(Path.Combine(root, line[7..].Trim()));
+            return Directory.Exists(dir) ? dir : null;
+        }
+        catch { return null; }
+    }
 
     internal static GitState StateOf(Snapshot snapshot, string relative, bool isFolder)
     {
@@ -63,10 +114,18 @@ public static class GitStatus
         return worst is GitState.Untracked or GitState.Clean ? worst : worst == GitState.Conflict ? GitState.Conflict : GitState.Modified;
     }
 
+    private static bool KnownRoot(string folder, out string? root)
+    {
+        root = null;
+        if (!Roots.TryGetValue(folder, out var known) || Environment.TickCount64 - known.At >= RootLifetime.TotalMilliseconds) return false;
+        root = known.Root;
+        return true;
+    }
+
     internal static string? FindRoot(string folder)
     {
+        if (KnownRoot(folder, out var known)) return known;
         var now = Environment.TickCount64;
-        if (Roots.TryGetValue(folder, out var known) && now - known.At < RootLifetime.TotalMilliseconds) return known.Root;
         string? root = null;
         for (var dir = folder.TrimEnd('\\'); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir)?.TrimEnd('\\'))
         {
@@ -94,7 +153,7 @@ public static class GitStatus
 
     private static Snapshot? Read(string root)
     {
-        var info = new ProcessStartInfo("git")
+        var info = new ProcessStartInfo(Executable)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -108,6 +167,7 @@ public static class GitStatus
         {
             using var process = Process.Start(info);
             if (process is null) return null;
+            Interlocked.Exchange(ref _noGitAt, 0);
             _ = process.StandardError.ReadToEndAsync();
             var output = process.StandardOutput.ReadToEndAsync();
             if (!process.WaitForExit(Timeout))
@@ -119,7 +179,7 @@ public static class GitStatus
         }
         catch (Win32Exception)
         {
-            _noGit = true; // not installed
+            Interlocked.Exchange(ref _noGitAt, Environment.TickCount64); // not installed
             return null;
         }
     }

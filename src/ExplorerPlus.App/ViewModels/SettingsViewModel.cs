@@ -173,6 +173,7 @@ public sealed class SettingsViewModel : ObservableObject
     public bool ShowFileExtensions { get => S.ShowFileExtensions; set => Change(() => S.ShowFileExtensions = value); }
     public bool ShowFolderSizes { get => S.ShowFolderSizes; set => Change(() => S.ShowFolderSizes = value); }
     public bool ShowCheckboxes { get => S.ShowCheckboxes; set => Change(() => S.ShowCheckboxes = value); }
+    public bool ShowGitStatus { get => S.ShowGitStatus; set => Change(() => S.ShowGitStatus = value); }
     public bool ContentAwareViews { get => S.ContentAwareViews; set => Change(() => S.ContentAwareViews = value); }
 
     public bool ShowProtectedOsFiles

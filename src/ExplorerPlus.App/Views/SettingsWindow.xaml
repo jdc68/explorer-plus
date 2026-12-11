@@ -154,6 +154,8 @@
                     <CheckBox Content="Show folder sizes" IsChecked="{Binding ShowFolderSizes}" />
                     <TextBlock Text="Worked out in the background at low priority, for the folders on screen." Style="{StaticResource Hint}" />
                     <CheckBox Content="Show item check boxes" IsChecked="{Binding ShowCheckboxes}" />
+                    <CheckBox Content="Show Git status in repositories" IsChecked="{Binding ShowGitStatus}" />
+                    <TextBlock Text="Adds the Git status column in Details to folders inside a Git repository on a local drive, unless you picked the folder's columns yourself. Needs git on PATH." Style="{StaticResource Hint}" />
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource Card}">

@@ -70,6 +70,9 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private string? _groupBy;
     private string? _sortProperty;
     private TabViewModel? _partner;
+    private bool _gitColumn;
+    private IDisposable? _gitWatch;
+    private int _gitVersion;
 
     public TabViewModel()
     {
@@ -378,8 +381,10 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         _sizeTracking?.Dispose();
         _sizeTracking = location.IsFileSystemFolder && location.FileSystemPath is { } path ? FolderSizeWatcher.Track(path) : null;
         WatchDrives();
+        ForgetRepository();
 
         ApplyRememberedView();
+        _ = FindRepositoryAsync(location);
         _ = LoadBreadcrumbAsync(location);
         _ = LoadIconAsync(location);
         await LoadAsync(clearFirst: true, selectPath: selectPath, keepNames: selectNames);
@@ -424,6 +429,49 @@ public sealed class TabViewModel : ObservableObject, IDisposable
 
     private static bool IsInAppData(string path) =>
         path.Contains(@"\AppData\", StringComparison.OrdinalIgnoreCase) || path.EndsWith(@"\AppData", StringComparison.OrdinalIgnoreCase);
+
+    private void ForgetRepository()
+    {
+        _gitVersion++;
+        _gitWatch?.Dispose();
+        _gitWatch = null;
+        _gitColumn = false;
+    }
+
+    private async Task FindRepositoryAsync(ShellLocation location)
+    {
+        if (Kind != LocationKind.Folder || !location.IsFileSystemFolder || location.FileSystemPath is not { } folder) return;
+        var version = _gitVersion;
+        var ui = SynchronizationContext.Current;
+        (string? Root, IDisposable? Watch) found;
+        try
+        {
+            found = await Task.Run(() =>
+            {
+                var root = GitStatus.RepositoryOf(folder);
+                return (root, root is null ? null : GitWatcher.Watch(root, () => ui?.Post(_ => OnRepositoryChanged(version), null)));
+            });
+        }
+        catch { return; }
+        if (version != _gitVersion)
+        {
+            found.Watch?.Dispose();
+            return;
+        }
+        _gitWatch = found.Watch;
+        _gitColumn = GitStatus.ShowsColumnIn(folder, found.Root);
+        if (_gitColumn && !_columnsRemembered) SetColumnsQuietly(DefaultColumns(_content));
+    }
+
+    // git add, commit or checkout: read the column again for the rows on screen
+    private void OnRepositoryChanged(int version)
+    {
+        if (version != _gitVersion) return;
+        foreach (var item in _all) item.ForgetCustomColumns(ColumnCatalog.Git);
+    }
+
+    private List<string> DefaultColumns(FolderContent content) =>
+        ColumnCatalog.DefaultFor(content, Kind, git: _gitColumn && AppSettings.Current.ShowGitStatus);
 
     /// <summary>
     /// Searches for <paramref name="query"/> in this tab's folder (or the folder of the current results): instantly
@@ -858,7 +906,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     {
         _columnsRemembered = false;
         _columnWidths.Clear();
-        _columns = ColumnCatalog.DefaultFor(_content, Kind);
+        _columns = DefaultColumns(_content);
         OnPropertyChanged(nameof(Columns));
         RememberView();
     }
@@ -968,7 +1016,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         if (saved?.Widths is { } widths)
             foreach (var (id, w) in widths) _columnWidths[id] = w;
         _columnsRemembered = columns is not null;
-        SetColumnsQuietly(columns ?? ColumnCatalog.DefaultFor(FolderContent.General, Kind));
+        SetColumnsQuietly(columns ?? DefaultColumns(FolderContent.General));
         OnPropertyChanged(nameof(SortColumn));
         OnPropertyChanged(nameof(SortAscending));
         OnPropertyChanged(nameof(SortKey));
@@ -989,7 +1037,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         var auto = Kind == LocationKind.Folder && settings.ContentAwareViews;
         _content = auto ? ContentViewRules.Classify(_all.Select(i => i.Entry), settings.ViewRules) : FolderContent.General;
         OnPropertyChanged(nameof(Content));
-        if (!_columnsRemembered) SetColumnsQuietly(ColumnCatalog.DefaultFor(_content, Kind));
+        if (!_columnsRemembered) SetColumnsQuietly(DefaultColumns(_content));
         if (!_modeIsRemembered) ApplyViewMode(auto ? ContentViewRules.ModeFor(_content, settings.ViewRules) : DefaultMode);
     }
 
@@ -1558,6 +1606,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         DeletedPaths.Reported -= OnPathsDeleted;
         _watch?.Dispose();
         _sizeTracking?.Dispose();
+        ForgetRepository();
         _driveTimer?.Stop();
         _partner?.Dispose();
     }

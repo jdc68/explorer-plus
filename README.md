@@ -31,7 +31,7 @@ To run from source instead: `dotnet run --project src/ExplorerPlus.App`.
 - **Undo and redo** for rename, new, copy, move and delete.
 - **Transfer queue**: copies and moves run one at a time, with Windows' own progress and conflict dialogs.
 - **Archives**: compress to ZIP, 7z or TAR.GZ, and extract here.
-- **Tags**, a **Git status** column, a **duplicate finder** and **folder compare and sync**.
+- **Tags**, a **Git status** column (shown by itself inside repositories, and kept up to date after `git add`, `commit` and `checkout`), a **duplicate finder** and **folder compare and sync**.
 - **Clean context menus**: Copilot, Clipchamp, "Give access to" and similar entries are hidden. Hold `Shift` while right-clicking for the full menu. The list is editable in Settings.
 
 ## Shortcuts
