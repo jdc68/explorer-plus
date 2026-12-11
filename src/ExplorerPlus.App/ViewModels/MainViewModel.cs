@@ -705,7 +705,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         var location = SelectedTab?.Location;
         if (location is null) return;
-        if (!Clipboard.ContainsFileDropList()) return;
+        if (!Clipboard.ContainsFileDropList())
+        {
+            await PasteAsFileAsync();
+            return;
+        }
         var files = Clipboard.GetFileDropList().Cast<string>().ToList();
         if (files.Count == 0) return;
 
@@ -718,6 +722,46 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         var result = await TransferAsync(files, location.Pidl, location.FileSystemPath, location.DisplayName, move);
         if (move && result == FileOpResult.Succeeded) Clipboard.Clear();
+    }
+
+    // a picture or text on the clipboard becomes a file in the folder shown
+    public async Task PasteAsFileAsync()
+    {
+        var tab = SelectedTab;
+        var kind = PasteData.Available();
+        if (kind == PasteKind.None || tab is null) return;
+        if (tab.Location is not { IsFileSystemFolder: true, FileSystemPath: { } folder } location)
+        {
+            ShowNotice(kind == PasteKind.Picture ? "A picture can only be pasted into a folder." : "Text can only be pasted into a folder.");
+            return;
+        }
+        try
+        {
+            if (await PasteData.ReadAsync(kind) is not { } content) return;
+            if (content.TooLong)
+            {
+                ShowNotice($"The text on the clipboard is too long to paste as a file (more than {PasteData.TextLimit:N0} characters).");
+                return;
+            }
+            var now = DateTime.Now;
+            var (bytes, name) = await Task.Run(() =>
+            {
+                var (data, extension) = PasteData.Encode(content);
+                return (data, FileOperations.UniqueName(folder, PasteData.BaseName(now), extension));
+            });
+            tab.RenameWhenCreated(name);
+            string? path;
+            try { path = await Task.Run(() => PasteData.Write(folder, name, bytes)); }
+            catch (UnauthorizedAccessException)
+            {
+                var (result, copied) = await PasteData.WriteThroughShellAsync(location.Pidl, name, bytes, Hwnd);
+                if (result == FileOpResult.Failed) ShowNotice($"Couldn't paste “{name}” into this folder.");
+                path = copied;
+            }
+            if (path is not null) UndoService.Push(new CreatedRecord([path], "Paste"));
+        }
+        catch (TimeoutException) { ShowNotice("The app that put this on the clipboard didn't hand it over."); }
+        catch (Exception ex) { ShowNotice(ex.Message); }
     }
 
     /// <summary>
@@ -800,7 +844,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public static bool CanPaste()
     {
-        try { return Clipboard.ContainsFileDropList(); } catch { return false; }
+        try { return Clipboard.ContainsFileDropList() || PasteData.Available() != PasteKind.None; } catch { return false; }
     }
 
     public void CopyPaths(IReadOnlyList<ItemViewModel> items)

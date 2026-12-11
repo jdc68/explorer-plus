@@ -358,6 +358,8 @@ public partial class MainWindow
             Add("Copy", () => Await(() => ViewModel.CopyToClipboardAsync(selection, cut: false)), "Ctrl+C", "");
         }
         Add("Paste", () => Await(ViewModel.PasteAsync), "Ctrl+V", "");
+        if (inFolder && PasteData.Available() is not PasteKind.None and var paste)
+            Add(paste == PasteKind.Picture ? "Paste picture as file" : "Paste text as file", () => Await(ViewModel.PasteAsFileAsync), null, "");
         if (selection.Count == 1) Add("Rename", BeginRenameSelected, "F2", "");
         if (selection.Count(i => i.Entry.Path is not null) > 0)
             Add(selection.Count > 1 ? $"Rename {selection.Count} items (batch rename)…" : "Batch rename…", () => ShowBatchRename(selection),

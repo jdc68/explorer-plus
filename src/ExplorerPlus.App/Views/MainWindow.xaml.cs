@@ -1126,6 +1126,7 @@ public partial class MainWindow : Window
     private const int CmdShelf = ShellContextMenu.FirstCustomId + 19;
     private const int CmdCleanup = ShellContextMenu.FirstCustomId + 25;
     private const int CmdChecksum = ShellContextMenu.FirstCustomId + 26;
+    private const int CmdPasteAsFile = ShellContextMenu.FirstCustomId + 27;
     private const int CmdCompressBase = ShellContextMenu.FirstCustomId + 20; // + (int)ArchiveFormat
     private const int CmdTagBase = ShellContextMenu.FirstCustomId + 200;
     private const int CmdChoiceLimit = 50;
@@ -1451,6 +1452,8 @@ public partial class MainWindow : Window
             new() { Text = "Refresh", Id = CmdRefresh },
         };
         if (location.FileSystemPath is not null) custom.Add(new CustomMenuItem { Text = "Open in Terminal", Id = CmdTerminal });
+        if (location.IsFileSystemFolder && PasteData.Available() is not PasteKind.None and var paste)
+            custom.Add(new CustomMenuItem { Text = paste == PasteKind.Picture ? "Paste picture as file" : "Paste text as file", Id = CmdPasteAsFile });
 
         var result = menu.Show(_hwnd, x, y, custom, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "paste" },
             extended: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), hide: MenuFilter);
@@ -1481,6 +1484,9 @@ public partial class MainWindow : Window
                 break;
             case MenuResultKind.Custom when result.CustomId == CmdTerminal:
                 _ = ViewModel.OpenTerminalAsync();
+                break;
+            case MenuResultKind.Custom when result.CustomId == CmdPasteAsFile:
+                _ = ViewModel.PasteAsFileAsync();
                 break;
             case MenuResultKind.Verb when result.Verb == "paste":
                 _ = ViewModel.PasteAsync();
