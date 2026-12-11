@@ -93,13 +93,16 @@ public static class DriveService
             _ => QueryDisk(root, kind),
         };
 
-        long binBytes = 0, binItems = 0;
-        if (kind is DriveKind.Fixed or DriveKind.Removable)
-        {
-            var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
-            if (Shell32.SHQueryRecycleBinW(root, ref info) >= 0) (binBytes, binItems) = (info.i64Size, info.i64NumItems);
-        }
-        return new DriveFacts(fs, media, model, binBytes, binItems);
+        var bin = kind is DriveKind.Fixed or DriveKind.Removable ? BinOf(root) : null;
+        return new DriveFacts(fs, media, model, bin?.Bytes ?? 0, bin?.Items ?? 0);
+    }
+
+    // the running sum where there is one, else the shell's query
+    internal static BinTotal? BinOf(string root)
+    {
+        if (BinUsage.ForRoot(root)?.Total is { } known) return known;
+        var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
+        return Shell32.SHQueryRecycleBinW(root, ref info) >= 0 ? new BinTotal(info.i64Size, info.i64NumItems) : null;
     }
 
     private enum StorageBus { Scsi = 1, Atapi = 2, Ata = 3, Usb = 7, Raid = 8, Sas = 0xA, Sata = 0xB, Sd = 0xC, Mmc = 0xD, Virtual = 0xE, FileBackedVirtual = 0xF, Spaces = 0x10, Nvme = 0x11 }

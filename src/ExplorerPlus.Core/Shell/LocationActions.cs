@@ -7,6 +7,15 @@ public static class RecycleBin
     /// <summary>Items and bytes in the Recycle Bins of all drives.</summary>
     public static (long Items, long Bytes) Query()
     {
+        long items = 0, bytes = 0;
+        foreach (var root in Environment.GetLogicalDrives())
+            if (DriveService.KindOf(root) is DriveKind.Fixed or DriveKind.Removable && DriveService.BinOf(root) is { } bin)
+            {
+                items += bin.Items;
+                bytes += bin.Bytes;
+            }
+        if (items > 0) return (items, bytes);
+        // a bin that isn't on a drive letter (a folder redirected to a server) is only in the shell's own total
         var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
         return SHQueryRecycleBinW(null, ref info) == 0 ? (info.i64NumItems, info.i64Size) : (0, 0);
     }

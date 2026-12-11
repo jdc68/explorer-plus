@@ -1017,9 +1017,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     // ---------- Recycle Bin and network ----------
 
-    public void EmptyRecycleBin()
+    public async void EmptyRecycleBin()
     {
-        var (count, _) = RecycleBin.Query();
+        var (count, _) = await Task.Run(RecycleBin.Query);
         if (count == 0) { ShowNotice("The Recycle Bin is already empty."); return; }
         RecycleBin.Empty(Hwnd);
     }

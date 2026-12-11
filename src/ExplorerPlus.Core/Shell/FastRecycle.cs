@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Enumeration;
 using System.Runtime.InteropServices;
-using System.Security.Principal;
 using System.Text;
 using ExplorerPlus.Interop;
 using Microsoft.Win32;
@@ -22,12 +21,10 @@ internal static class FastRecycle
     private const string BitBucket = @"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\";
     private const string Policies = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
 
-    private static readonly Lazy<string?> Sid = new(() => WindowsIdentity.GetCurrent().User?.Value);
-
     // what isn't returned is left for the shell: items that don't qualify, and any that failed
     public static IReadOnlyList<Recycled> Run(IReadOnlyList<string> sources, bool confirm, FileOpLog? log, Func<string, BinSettings?>? settings = null)
     {
-        if (sources.Count == 0 || Sid.Value is null || ShellDecides(confirm)) return [];
+        if (sources.Count == 0 || BinUsage.Sid.Value is null || ShellDecides(confirm)) return [];
         var plan = Plan(sources, settings ?? ReadSettings);
         // like the shell: a few items one by one, more as an update of their folders
         var each = plan.Count < EachNoticeLimit;
@@ -132,11 +129,13 @@ internal static class FastRecycle
         var start = volumeName.IndexOf('{');
         var end = volumeName.IndexOf('}');
         if (start < 0 || end < start || settings(volumeName[start..(end + 1)]) is not { Off: false } bin) return null;
-        var folder = Path.Combine(root, "$Recycle.Bin", Sid.Value!);
-        if (!Directory.Exists(folder)) return null;
+        var folder = BinUsage.FolderOf(root)!;
+        if (!BinUsage.IsSafe(folder)) return null;
+        var usage = BinUsage.For(folder);
+        if (usage.Total is { } total) return new Volume(folder, bin.Capacity, total.Bytes, usage);
         var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
         if (Shell32.SHQueryRecycleBinW(root, ref info) < 0) return null;
-        return new Volume(folder, bin.Capacity, info.i64Size);
+        return new Volume(folder, bin.Capacity, info.i64Size, usage);
     }
 
     // total of the files inside, as the shell writes it; -1 when a cloud file is inside
@@ -172,7 +171,11 @@ internal static class FastRecycle
             }
             catch (IOException) when (File.Exists(info)) { continue; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
-            if (Kernel32.MoveFileExW(item.Source, target, 0)) return target;
+            if (Kernel32.MoveFileExW(item.Source, target, 0))
+            {
+                item.Volume.Usage.Added(target, item.Size);
+                return target;
+            }
             var error = Marshal.GetLastWin32Error();
             try { File.Delete(info); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             if (error is not (ErrorFileExists or ErrorAlreadyExists)) return null;
@@ -198,7 +201,7 @@ internal static class FastRecycle
         return full.Length > 3 ? full.TrimEnd('\\') : full;
     }
 
-    private sealed record Volume(string Folder, long Capacity, long Used);
+    private sealed record Volume(string Folder, long Capacity, long Used, BinUsage Usage);
 
     private sealed record Item(int Index, string Source, bool IsFolder, long Size, Volume Volume);
 }
