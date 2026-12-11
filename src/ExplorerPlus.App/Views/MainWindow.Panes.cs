@@ -235,6 +235,10 @@ public partial class MainWindow
                 item.Items.Add(MenuEntry("Start now", null, () => TransferQueue.RunNow(job), ""));
                 item.Items.Add(MenuEntry("Cancel", null, () => TransferQueue.Cancel(job), ""));
             }
+            else if (job.Stop is { } stop)
+            {
+                item.Items.Add(MenuEntry("Cancel", null, stop, ""));
+            }
             else
             {
                 item.Items.Add(new MenuItem { Header = "Pause or cancel it in Windows' progress window", IsEnabled = false });

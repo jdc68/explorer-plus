@@ -45,6 +45,7 @@ public partial class MainWindow : Window
         _initialSelect = select;
         ViewModel = new MainViewModel(() => _hwnd);
         ViewModel.InUseFound += OnInUseFound;
+        ViewModel.CopyShown += watch => CopyProgressWindow.Open(this, watch);
         ViewModel.ConfirmPermanentDelete = ConfirmPermanentDeleteAsync;
         DataContext = ViewModel;
         InitPane();

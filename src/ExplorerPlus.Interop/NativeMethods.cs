@@ -165,6 +165,10 @@ public static class Kernel32
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CreateDirectoryW(string lpPathName, IntPtr lpSecurityAttributes);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetDiskFreeSpaceExW(string lpDirectoryName, out ulong lpFreeBytesAvailable, out ulong lpTotalNumberOfBytes, out ulong lpTotalNumberOfFreeBytes);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
@@ -176,6 +180,16 @@ public static class Kernel32
     [DllImport("kernel32.dll", EntryPoint = "K32EmptyWorkingSet")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool EmptyWorkingSet(IntPtr hProcess);
+
+    public const uint COPY_FILE_FAIL_IF_EXISTS = 0x1;
+    public const int COPYFILE2_CALLBACK_CHUNK_FINISHED = 2;
+    public const int COPYFILE2_PROGRESS_CONTINUE = 0;
+
+    // uliTotalBytesTransferred of a chunk-finished COPYFILE2_MESSAGE
+    public const int COPYFILE2_TOTAL_BYTES_OFFSET = 72;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    public static extern unsafe int CopyFile2(string existingFileName, string newFileName, COPYFILE2_EXTENDED_PARAMETERS* parameters);
 
     public const uint SEM_FAILCRITICALERRORS = 0x1;
     public const uint SEM_NOOPENFILEERRORBOX = 0x8000;

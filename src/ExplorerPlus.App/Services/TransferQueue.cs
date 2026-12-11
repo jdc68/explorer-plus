@@ -10,7 +10,7 @@ public sealed class TransferJob : ObservableObject
 {
     private TransferState _state;
 
-    internal TransferJob(string title, string detail, IReadOnlyList<string?> paths, Func<Task> work)
+    internal TransferJob(string title, string detail, IReadOnlyList<string?> paths, Func<TransferJob, Task> work)
     {
         Title = title;
         Detail = detail;
@@ -25,7 +25,10 @@ public sealed class TransferJob : ObservableObject
 
     internal IReadOnlyList<string?> Paths { get; }
 
-    internal Func<Task> Work { get; }
+    internal Func<TransferJob, Task> Work { get; }
+
+    // set while Explorer+ copies on its own, so the transfers list can cancel it
+    public Action? Stop { get; set; }
 
     internal TaskCompletionSource<bool> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -44,8 +47,8 @@ public sealed class TransferJob : ObservableObject
 /// <summary>
 /// Runs copies and moves (paste, drops between Explorer+ panes and windows, copy or move to the other pane) so they
 /// don't fight over the same disks: jobs on different physical disks run at the same time, jobs that share a disk wait
-/// in line (see <see cref="TransferScheduler{T}"/>). Each job still shows Windows' own progress and conflict dialogs
-/// while it runs. Queued jobs can be cancelled or started right away. App-wide and UI-thread only.
+/// in line (see <see cref="TransferScheduler{T}"/>). Each job shows Windows' own progress and conflict dialogs while it
+/// runs, or Explorer+'s progress window on the fast copy path. Queued jobs can be cancelled or started right away. App-wide and UI-thread only.
 /// </summary>
 public static class TransferQueue
 {
@@ -74,7 +77,7 @@ public static class TransferQueue
     /// folders it reads and writes; a null entry (a place that isn't a drive or share) makes it run alone. With queueing
     /// turned off in Settings, the job starts at once.
     /// </summary>
-    public static Task<bool> Enqueue(string title, string detail, IReadOnlyList<string?> paths, Func<Task> work)
+    public static Task<bool> Enqueue(string title, string detail, IReadOnlyList<string?> paths, Func<TransferJob, Task> work)
     {
         var job = new TransferJob(title, detail, paths, work);
         Jobs.Add(job);
@@ -118,7 +121,7 @@ public static class TransferQueue
     {
         job.State = TransferState.Running;
         Changed?.Invoke();
-        try { await job.Work(); }
+        try { await job.Work(job); }
         catch { /* the work reports its own errors */ }
         Scheduler.Finish(job);
         Jobs.Remove(job);

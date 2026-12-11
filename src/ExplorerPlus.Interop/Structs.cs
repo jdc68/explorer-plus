@@ -10,6 +10,16 @@ public struct FILETIME32
     public readonly long ToLong() => ((long)High << 32) | Low;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct COPYFILE2_EXTENDED_PARAMETERS
+{
+    public uint dwSize;
+    public uint dwCopyFlags;
+    public int* pfCancel;
+    public IntPtr pProgressRoutine;
+    public IntPtr pvCallbackContext;
+}
+
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public unsafe struct WIN32_FIND_DATAW
 {

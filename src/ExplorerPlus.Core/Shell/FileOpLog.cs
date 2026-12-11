@@ -82,6 +82,11 @@ public sealed class FileOpLog : IFileOperationProgressSink
         lock (_entries) _entries.Add(new FileOpEntry(FileOpKind.Move, source, result));
     }
 
+    internal void RecordCopy(string source, string result)
+    {
+        lock (_entries) _entries.Add(new FileOpEntry(FileOpKind.Copy, source, result));
+    }
+
     internal void RecordDelete(string source, Pidl? recycled)
     {
         lock (_entries) _entries.Add(new FileOpEntry(FileOpKind.Delete, source, null, recycled));

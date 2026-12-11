@@ -119,13 +119,24 @@ public static class DriveService
         var bus = (StorageBus)(*(int*)(buffer + 28));
         var model = string.Join(" ", new[] { AnsiAt(buffer, got, 12), AnsiAt(buffer, got, 16) }.Where(s => s.Length > 0));
 
-        bool? seeks = null;
+        return (MediaLabel(bus, SeeksOf(volume), kind), model.Length > 0 ? model : null);
+    }
+
+    // true for an SSD, false for a disk with a seek penalty, null when the drive doesn't say
+    public static bool? IsSsd(string root)
+    {
+        using var volume = VolumeNative.CreateFileW(@"\\.\" + root.TrimEnd('\\'), 0, VolumeNative.FILE_SHARE_READ | VolumeNative.FILE_SHARE_WRITE,
+            IntPtr.Zero, VolumeNative.OPEN_EXISTING, 0, IntPtr.Zero);
+        return volume.IsInvalid ? null : SeeksOf(volume) is { } seeks ? !seeks : null;
+    }
+
+    private static unsafe bool? SeeksOf(Microsoft.Win32.SafeHandles.SafeFileHandle volume)
+    {
+        var query = stackalloc int[3];
         query[0] = 7; // StorageDeviceSeekPenaltyProperty
         var penalty = stackalloc byte[12];
-        if (VolumeNative.DeviceIoControl(volume, VolumeNative.IOCTL_STORAGE_QUERY_PROPERTY, query, 12, penalty, 12, out var got2, IntPtr.Zero) && got2 >= 9)
-            seeks = penalty[8] != 0;
-
-        return (MediaLabel(bus, seeks, kind), model.Length > 0 ? model : null);
+        return VolumeNative.DeviceIoControl(volume, VolumeNative.IOCTL_STORAGE_QUERY_PROPERTY, query, 12, penalty, 12, out var got, IntPtr.Zero) && got >= 9
+            ? penalty[8] != 0 : null;
     }
 
     private static string? MediaLabel(StorageBus bus, bool? seeks, DriveKind kind)

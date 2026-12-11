@@ -231,6 +231,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     // a delete, move, copy or rename failed because an app holds the files; the window shows it with its way out
     public event Action<InUseReport>? InUseFound;
 
+    // our own copy has run for a while; the window shows its progress
+    public event Action<CopyWatch>? CopyShown;
+
     private async Task ReportInUseAsync(FileOpLog log, FileOpKind kind, Func<Task>? retry)
     {
         var paths = FileLocks.PathsToCheck(log.Failures);
@@ -729,7 +732,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var what = files.Count == 1 ? $"\u201c{single}\u201d" : $"{files.Count} items";
         var result = FileOpResult.Failed;
         var touched = files.Select(f => (string?)(Path.GetDirectoryName(f.TrimEnd('\\')) ?? f)).Distinct(StringComparer.OrdinalIgnoreCase).Append(destinationPath).ToList();
-        var ran = await TransferQueue.Enqueue($"{(move ? "Move" : "Copy")} {what}", $"to {destinationName}", touched, async () =>
+        var ran = await TransferQueue.Enqueue($"{(move ? "Move" : "Copy")} {what}", $"to {destinationName}", touched, async job =>
         {
             try
             {
@@ -738,9 +741,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 var owner = User32.IsWindow(Hwnd) ? Hwnd : IntPtr.Zero;
                 var (log, progress) = TrackedLog();
                 using (progress)
+                using (var watch = move ? null : new CopyWatch(job, what, destinationName, w => CopyShown?.Invoke(w)))
                     result = move
                         ? await FileOperations.MoveAsync(sources, destination, owner, log)
-                        : await FileOperations.CopyAsync(sources, destination, owner, renameOnCollision: sameFolder, log: log);
+                        : await FileOperations.CopyAsync(sources, destination, owner, renameOnCollision: sameFolder, log: log,
+                            progress: watch?.Progress, cancel: watch?.Token ?? default);
                 // A cancelled transfer may still have done part of the work; that part is undoable too.
                 UndoService.PushFrom(log, move ? FileOpKind.Move : FileOpKind.Copy, move ? "Move" : "Copy");
                 if (result != FileOpResult.Succeeded)

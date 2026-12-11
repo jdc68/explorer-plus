@@ -10,13 +10,29 @@ public static class FileOperations
 {
     private const uint BaseFlags = FOF.ALLOWUNDO | FOF.NOCONFIRMMKDIR | FOF.FOFX_ADDUNDORECORD | FOF.FOFX_SHOWELEVATIONPROMPT;
 
-    public static Task<FileOpResult> CopyAsync(IReadOnlyList<Pidl> items, Pidl destination, IntPtr owner, bool renameOnCollision = false, FileOpLog? log = null) =>
-        Run(owner, log, BaseFlags | (renameOnCollision ? FOF.RENAMEONCOLLISION : 0), (op, keep) =>
+    // the progress and cancel are for the fast path only; the shell shows its own
+    public static async Task<FileOpResult> CopyAsync(IReadOnlyList<Pidl> items, Pidl destination, IntPtr owner, bool renameOnCollision = false,
+        FileOpLog? log = null, IProgress<CopyProgress>? progress = null, CancellationToken cancel = default)
+    {
+        var rest = items;
+        if (!renameOnCollision)
+        {
+            var (sources, folder) = await StaWorkerPool.General.Run(() => (PathsOf(items), PathOf(destination)));
+            if (sources is not null && folder is not null)
+            {
+                var fast = await Task.Run(() => FastCopy.Run(sources, folder, log, progress, cancel));
+                if (fast.Cancelled) return FileOpResult.Cancelled;
+                if (fast.ForShell.Count == 0) return FileOpResult.Succeeded;
+                rest = fast.ForShell.Select(i => items[i]).ToList();
+            }
+        }
+        return await Run(owner, log, BaseFlags | (renameOnCollision ? FOF.RENAMEONCOLLISION : 0), (op, keep) =>
         {
             var dest = keep.Add(ShellNative.CreateItem(destination));
-            var array = keep.Add(ShellItemArray.Create(items));
+            var array = keep.Add(ShellItemArray.Create(rest));
             Check(op.CopyItems(array.Ptr, dest));
         });
+    }
 
     public static async Task<FileOpResult> MoveAsync(IReadOnlyList<Pidl> items, Pidl destination, IntPtr owner, FileOpLog? log = null)
     {
