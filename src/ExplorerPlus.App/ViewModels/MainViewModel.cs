@@ -242,7 +242,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             (holders, left) = await Task.Run(() => (FileLocks.FindHolders(paths), paths.Where(p => File.Exists(p) || Directory.Exists(p)).ToList()));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
-        if (holders.Count > 0) InUseFound?.Invoke(new InUseReport(left.Count > 0 ? left : paths, holders, kind, retry));
+        // our own delete's failures show even with no app found
+        if (holders.Count > 0 || log.Failures.Any(f => FastDelete.IsInUse(f.HResult)))
+            InUseFound?.Invoke(new InUseReport(left.Count > 0 ? left : paths, holders, kind, retry));
     }
 
     private void OnTabPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -564,14 +566,24 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         UndoService.PushFrom(log, FileOpKind.New, "New");
     }
 
+    // the count it reached, or null for Cancel
+    public Func<IReadOnlyList<string>, Task<DeleteCount?>>? ConfirmPermanentDelete { get; set; }
+
     public async Task DeleteAsync(IReadOnlyList<ItemViewModel> items, bool permanent)
     {
         if (items.Count == 0) return;
         // Deleting from the Recycle Bin is always for good.
-        if (SelectedTab?.IsRecycleBin == true) permanent = true;
+        var inBin = SelectedTab?.IsRecycleBin == true;
+        if (inBin) permanent = true;
         var pidls = await Task.WhenAll(items.Select(i => i.Entry.GetPidlAsync()));
         var paths = items.Select(i => i.Entry.Path).OfType<string>().ToList();
-        await DeleteAsync(pidls, paths.Count == items.Count ? paths : [], permanent, confirm: true);
+        if (paths.Count != items.Count) paths = [];
+        if (permanent && !inBin && paths.Count > 0 && ConfirmPermanentDelete is { } ask)
+        {
+            if (await ask(paths) is { } count) await DeleteAsync(pidls, paths, permanent, confirm: false, count.Entries);
+            return;
+        }
+        await DeleteAsync(pidls, paths, permanent, confirm: true);
     }
 
     // the user already said yes once, so a retry doesn't ask again
@@ -579,14 +591,23 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         var existing = await Task.Run(() => paths.Where(p => File.Exists(p) || Directory.Exists(p)).ToList());
         if (existing.Count == 0) return;
+        long expected = 0;
+        if (permanent && confirm && ConfirmPermanentDelete is { } ask)
+        {
+            if (await ask(existing) is not { } count) return;
+            (confirm, expected) = (false, count.Entries);
+        }
         var pidls = await StaWorkerPool.General.Run(() => existing.Select(ShellNative.TryParse).OfType<Pidl>().ToArray());
-        if (pidls.Length > 0) await DeleteAsync(pidls, existing, permanent, confirm);
+        if (pidls.Length > 0) await DeleteAsync(pidls, existing, permanent, confirm, expected);
     }
 
-    private async Task DeleteAsync(IReadOnlyList<Pidl> pidls, IReadOnlyList<string> paths, bool permanent, bool confirm)
+    private async Task DeleteAsync(IReadOnlyList<Pidl> pidls, IReadOnlyList<string> paths, bool permanent, bool confirm, long expected = 0)
     {
         var (log, progress) = TrackedLog();
-        using (progress) await FileOperations.DeleteAsync(pidls, Hwnd, permanent, confirm, log);
+        // no shell progress window on our own walk
+        using (progress)
+        using (permanent && !confirm ? StatusProgress(log, "Deleting") : null)
+            await FileOperations.DeleteAsync(pidls, Hwnd, permanent, confirm, log, expected);
         DeletedPaths.Report(paths.Concat(log.TopLevel(FileOpKind.Delete).Select(e => e.Source)));
         if (!permanent) UndoService.PushFrom(log, FileOpKind.Delete, "Delete");
         if (paths.Count > 0) await ReportInUseAsync(log, FileOpKind.Delete, () => DeletePathsAsync(paths, permanent));
@@ -949,6 +970,26 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var dispatcher = Dispatcher.CurrentDispatcher;
         log.Progress += p => dispatcher.BeginInvoke(() => { if (!finished) ReportProgress(key, p); });
         return (log, new Scope(() => { finished = true; EndProgress(key); }));
+    }
+
+    // status bar progress after half a second
+    private IDisposable StatusProgress(FileOpLog log, string label)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        var finished = false; // only touched on the UI thread
+        string? shown = null;
+        log.Progress += p => dispatcher.BeginInvoke(() =>
+        {
+            var text = $"{label}\u2026 {(int)(p * 100)}%";
+            if (finished || clock.ElapsedMilliseconds < 500 || text == shown) return;
+            ShowNotice(shown = text, [], TimeSpan.FromMinutes(10));
+        });
+        return new Scope(() =>
+        {
+            finished = true;
+            if (shown is not null && Notice == shown) ClearNotice();
+        });
     }
 
     private sealed class Scope(Action end) : IDisposable

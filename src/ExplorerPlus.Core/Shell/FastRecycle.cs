@@ -15,7 +15,7 @@ internal sealed record Recycled(int Index, string Source, string BinPath);
 internal static class FastRecycle
 {
     private const int MaxPath = 240;
-    private const FileAttributes Cloud = FileAttributes.Offline | (FileAttributes)(FileAttr.RECALL_ON_OPEN | FileAttr.RECALL_ON_DATA_ACCESS | Pinned | Unpinned);
+    internal const FileAttributes Cloud = FileAttributes.Offline | (FileAttributes)(FileAttr.RECALL_ON_OPEN | FileAttr.RECALL_ON_DATA_ACCESS | Pinned | Unpinned);
     private const uint Pinned = 0x80000, Unpinned = 0x100000;
     private const int ErrorFileExists = 80, ErrorAlreadyExists = 183;
     private const int EachNoticeLimit = 10;

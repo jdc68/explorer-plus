@@ -263,7 +263,7 @@ public partial class DiskUsageWindow : Window
     {
         if (Rows.SelectedItem is not DiskRow row) return;
         if (e.Key == Key.Enter) OpenOrEnter(row.Node);
-        else if (e.Key == Key.Delete) _ = DeleteAsync(row.Node);
+        else if (e.Key == Key.Delete) _ = DeleteAsync(row.Node, permanent: Keyboard.Modifiers == ModifierKeys.Shift);
         else return;
         e.Handled = true;
     }
@@ -289,7 +289,7 @@ public partial class DiskUsageWindow : Window
         menu.Items.Add(Item(node.IsFolder ? "Open in Explorer+" : "Open", () => Open(node)));
         menu.Items.Add(Item("Show in folder", () => _ = ShowInFolderAsync(node)));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Delete", () => _ = DeleteAsync(node)));
+        menu.Items.Add(Item("Delete", () => _ = DeleteAsync(node, permanent: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))));
         menu.IsOpen = true;
     }
 
@@ -339,7 +339,7 @@ public partial class DiskUsageWindow : Window
         catch (Exception ex) { Status.Text = ex.Message; }
     }
 
-    private async Task DeleteAsync(DiskNode node)
+    private async Task DeleteAsync(DiskNode node, bool permanent)
     {
         if (node.IsOther || node.Parent is null) return;
         if (Main is not { } main)
@@ -349,7 +349,7 @@ public partial class DiskUsageWindow : Window
         }
         try
         {
-            await main.ViewModel.DeletePathsAsync([node.Path], permanent: false, confirm: true);
+            await main.ViewModel.DeletePathsAsync([node.Path], permanent, confirm: true);
             if (await Task.Run(() => File.Exists(node.Path) || Directory.Exists(node.Path))) return;
             _usage.Remove(node);
             Refresh();

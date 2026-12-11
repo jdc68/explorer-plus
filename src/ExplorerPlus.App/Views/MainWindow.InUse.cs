@@ -36,6 +36,30 @@ public partial class MainWindow
         catch (Exception ex) { ViewModel.ShowNotice(ex.Message); }
     }
 
+    // a quick count is waited for, a slow one fills in later
+    private async Task<DeleteCount?> ConfirmPermanentDeleteAsync(IReadOnlyList<string> paths)
+    {
+        using var cts = new CancellationTokenSource();
+        var count = new DeleteCount(paths.Count, false, 0, 0, 0, false);
+        Action<string>? show = null;
+        void Update(DeleteCount next)
+        {
+            if (count.Done) return;
+            count = next;
+            show?.Invoke(FastDelete.PromptText(paths, count));
+        }
+        var progress = new Progress<DeleteCount>(Update);
+        var counting = Task.Run(() => FastDelete.Count(paths, progress, cts.Token), cts.Token);
+        var counted = counting.ContinueWith(t => { if (t.IsCompletedSuccessfully) Update(t.Result); },
+            CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
+        await Task.WhenAny(counted, Task.Delay(150));
+        var owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? this;
+        var ok = PromptWindow.Confirm(owner, "Delete permanently", FastDelete.PromptText(paths, count), "Delete", set => show = set);
+        show = null;
+        cts.Cancel();
+        return ok ? count : null;
+    }
+
     private void OnNoticeActionClick(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is NoticeAction action) action.Run();

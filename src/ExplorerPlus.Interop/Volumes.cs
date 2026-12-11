@@ -109,7 +109,7 @@ public static class VolumeNative
     public const uint OPEN_EXISTING = 3;
     public const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
 
-    public const uint DRIVE_FIXED = 3;
+    public const uint DRIVE_REMOVABLE = 2, DRIVE_FIXED = 3;
 
     public const int ERROR_HANDLE_EOF = 38;
     public const int ERROR_JOURNAL_DELETE_IN_PROGRESS = 1178;
@@ -143,6 +143,15 @@ public static class VolumeNative
 
     [DllImport(Dll, SetLastError = true)]
     public static extern SafeFileHandle OpenFileById(SafeFileHandle volumeHint, ref FILE_ID_DESCRIPTOR id, uint access, uint share, IntPtr security, uint flags);
+
+    public const uint DELETE = 0x00010000, FILE_WRITE_ATTRIBUTES = 0x0100;
+    public const uint FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
+    public const int FileBasicInfo = 0, FileDispositionInfo = 4, FileDispositionInfoEx = 21;
+    public const uint FILE_DISPOSITION_FLAG_DELETE = 0x1, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS = 0x2, FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE = 0x10;
+
+    [DllImport(Dll, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern unsafe bool SetFileInformationByHandle(SafeFileHandle file, int infoClass, void* info, int size);
 
     public const int THREAD_MODE_BACKGROUND_BEGIN = 0x00010000, THREAD_MODE_BACKGROUND_END = 0x00020000;
 

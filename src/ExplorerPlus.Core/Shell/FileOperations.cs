@@ -72,16 +72,31 @@ public static class FileOperations
         return items.Where((_, i) => !taken.Contains(i)).ToList();
     }
 
-    public static async Task<FileOpResult> DeleteAsync(IReadOnlyList<Pidl> items, IntPtr owner, bool permanent, bool confirm = true, FileOpLog? log = null)
+    // in-use failures go to the log, the rest to the shell
+    private static async Task<(IReadOnlyList<Pidl> Left, bool Failed)> DeleteFastAsync(IReadOnlyList<Pidl> items, FileOpLog? log, long expected)
     {
-        var rest = permanent ? items : await RecycleFastAsync(items, confirm, log);
-        if (rest.Count == 0) return FileOpResult.Succeeded;
-        return await Run(owner, log, (permanent ? FOF.WANTNUKEWARNING | FOF.FOFX_SHOWELEVATIONPROMPT : BaseFlags | FOF.FOFX_RECYCLEONDELETE)
+        if (items.Count == 0) return (items, false);
+        var paths = await StaWorkerPool.General.Run(() => PathsOf(items));
+        if (paths is null) return (items, false);
+        var result = await Task.Run(() => FastDelete.Run(paths, log, expected));
+        var shell = result.ForShell.ToHashSet();
+        return (items.Where((_, i) => shell.Contains(i)).ToList(), result.Failed > 0);
+    }
+
+    // permanent: the fast path only once the caller asked (confirm false)
+    public static async Task<FileOpResult> DeleteAsync(IReadOnlyList<Pidl> items, IntPtr owner, bool permanent, bool confirm = true, FileOpLog? log = null, long expected = 0)
+    {
+        var (rest, failed) = !permanent ? (await RecycleFastAsync(items, confirm, log), false)
+            : confirm ? (items, false)
+            : await DeleteFastAsync(items, log, expected);
+        if (rest.Count == 0) return failed ? FileOpResult.Failed : FileOpResult.Succeeded;
+        var result = await Run(owner, log, (permanent ? FOF.WANTNUKEWARNING | FOF.FOFX_SHOWELEVATIONPROMPT : BaseFlags | FOF.FOFX_RECYCLEONDELETE)
                    | (confirm ? 0 : FOF.NOCONFIRMATION), (op, keep) =>
         {
             var array = keep.Add(ShellItemArray.Create(rest));
             Check(op.DeleteItems(array.Ptr));
         });
+        return failed && result == FileOpResult.Succeeded ? FileOpResult.Failed : result;
     }
 
     public static Task<FileOpResult> RenameAsync(Pidl item, string newName, IntPtr owner, FileOpLog? log = null) =>
