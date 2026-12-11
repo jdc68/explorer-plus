@@ -240,6 +240,9 @@ public static class User32
     public static extern bool SetMenuDefaultItem(IntPtr hMenu, uint uItem, uint fByPos);
 
     [DllImport("user32.dll")]
+    public static extern uint GetMenuDefaultItem(IntPtr hMenu, uint fByPos, uint gmdiFlags);
+
+    [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetCursorPos(out POINT lpPoint);
 

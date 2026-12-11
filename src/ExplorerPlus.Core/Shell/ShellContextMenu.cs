@@ -19,6 +19,8 @@ public sealed class CustomMenuItem
 
 public enum MenuResultKind { None, Custom, Verb, Invoked }
 
+public enum DefaultOpen { Opened, Cancelled, NotJoined }
+
 public sealed record MenuResult(MenuResultKind Kind, int CustomId = 0, string? Verb = null)
 {
     public static MenuResult Nothing { get; } = new(MenuResultKind.None);
@@ -209,7 +211,7 @@ public sealed class ShellContextMenu : IDisposable
             var verb = GetVerb(id);
             if (verb is not null && interceptVerbs.Contains(verb)) return new MenuResult(MenuResultKind.Verb, Verb: verb);
 
-            Invoke(id, null, hwnd, screenX, screenY);
+            Invoke(id, null, hwnd, new POINT(screenX, screenY));
             return new MenuResult(MenuResultKind.Invoked, Verb: verb);
         }
         finally
@@ -226,12 +228,76 @@ public sealed class ShellContextMenu : IDisposable
         try
         {
             _menu.QueryContextMenu(hmenu, 0, FirstShellId, LastShellId, CMF.NORMAL | CMF.CANRENAME);
-            return Invoke(null, verb, hwnd, 0, 0);
+            return Invoke(null, verb, hwnd, null) == 0;
         }
         finally { User32.DestroyMenu(hmenu); }
     }
 
-    private bool Invoke(uint? id, string? verb, IntPtr hwnd, int x, int y)
+    // the files' own default verb with all of them in one call, as Explorer's Enter (I54)
+    public static DefaultOpen InvokeDefault(IReadOnlyList<Pidl> items, IntPtr hwnd, string? directory)
+    {
+        if (items.Count == 0) return DefaultOpen.NotJoined;
+        string? single;
+        using (var one = ForItems([items[0]], hwnd, directory))
+        {
+            if (one is null) return DefaultOpen.NotJoined;
+            var (menu, _, key) = one.BuildDefault();
+            User32.DestroyMenu(menu);
+            single = key;
+        }
+        if (single is null) return DefaultOpen.NotJoined;
+
+        using var all = ForItems(items, hwnd, directory);
+        if (all is null) return DefaultOpen.NotJoined;
+        var (hmenu, id, verb) = all.BuildDefault();
+        try
+        {
+            // above the shell's limit (MultipleInvokePromptMinimum) the verb isn't offered, or another one is
+            if (verb is null || !string.Equals(verb, single, StringComparison.OrdinalIgnoreCase)) return DefaultOpen.NotJoined;
+            return all.Invoke(id - FirstShellId, null, hwnd, null) switch
+            {
+                0 => DefaultOpen.Opened,
+                Cancelled => DefaultOpen.Cancelled,
+                _ => DefaultOpen.NotJoined,
+            };
+        }
+        finally { User32.DestroyMenu(hmenu); }
+    }
+
+    // the default verb the shell offers for these items, without invoking it
+    internal static string? DefaultVerbOf(IReadOnlyList<Pidl> items, string? directory)
+    {
+        using var menu = ForItems(items, IntPtr.Zero, directory);
+        if (menu is null) return null;
+        var (hmenu, _, verb) = menu.BuildDefault();
+        User32.DestroyMenu(hmenu);
+        return verb;
+    }
+
+    private const int Cancelled = unchecked((int)0x800704C7);
+
+    // only the types' own verbs: extensions add nothing with CMF_DEFAULTONLY
+    private (IntPtr Menu, uint Id, string? Verb) BuildDefault()
+    {
+        var hmenu = User32.CreatePopupMenu();
+        try
+        {
+            if (_menu!.QueryContextMenu(hmenu, 0, FirstShellId, LastShellId, CMF.DEFAULTONLY) < 0) return (hmenu, 0, null);
+        }
+        catch (COMException) { return (hmenu, 0, null); }
+        var id = User32.GetMenuDefaultItem(hmenu, 0, 0);
+        if (id == uint.MaxValue || id < FirstShellId || id > LastShellId) return (hmenu, 0, null);
+        return (hmenu, id, GetVerb(id - FirstShellId) ?? LabelOf(hmenu, id));
+    }
+
+    private static string? LabelOf(IntPtr hmenu, uint id)
+    {
+        var text = new char[256];
+        var len = GetMenuStringW(hmenu, id, text, text.Length, 0);
+        return len > 0 ? new string(text, 0, len).Replace("&", "") : null;
+    }
+
+    private int Invoke(uint? id, string? verb, IntPtr hwnd, POINT? at)
     {
         var ansiVerb = verb is null ? (IntPtr)id!.Value : Marshal.StringToHGlobalAnsi(verb);
         var wideVerb = verb is null ? (IntPtr)id!.Value : Marshal.StringToHGlobalUni(verb);
@@ -239,7 +305,7 @@ public sealed class ShellContextMenu : IDisposable
         var dirA = _directory is null ? IntPtr.Zero : Marshal.StringToHGlobalAnsi(_directory);
         try
         {
-            var mask = CMIC.MASK_UNICODE | (verb is null ? CMIC.MASK_PTINVOKE : 0);
+            var mask = CMIC.MASK_UNICODE | (at is null ? 0 : CMIC.MASK_PTINVOKE);
             if (KeyState.Ctrl) mask |= CMIC.MASK_CONTROL_DOWN;
             if (KeyState.Shift) mask |= CMIC.MASK_SHIFT_DOWN;
             var info = new CMINVOKECOMMANDINFOEX
@@ -252,11 +318,11 @@ public sealed class ShellContextMenu : IDisposable
                 lpDirectory = dirA,
                 lpDirectoryW = dirW,
                 nShow = 1,
-                ptInvoke = new POINT(x, y),
+                ptInvoke = at ?? default,
             };
-            return _menu!.InvokeCommand(ref info) == 0;
+            return _menu!.InvokeCommand(ref info);
         }
-        catch (COMException) { return false; }
+        catch (COMException e) { return e.HResult; }
         finally
         {
             if (verb is not null) { Marshal.FreeHGlobal(ansiVerb); Marshal.FreeHGlobal(wideVerb); }

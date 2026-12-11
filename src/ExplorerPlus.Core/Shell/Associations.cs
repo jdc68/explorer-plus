@@ -25,11 +25,21 @@ public static class Associations
             return name is not null && name.Contains("Explorer", StringComparison.OrdinalIgnoreCase);
         });
 
-    private static string? Query(string ext, int what)
+    private const int ASSOCSTR_PROGID = 20;
+
+    // the ProgID the shell opens this type with (the user's choice included), null when it has none
+    public static string? ProgIdOf(string extension)
+    {
+        if (extension.Length == 0) return null;
+        var id = Query(extension, ASSOCSTR_PROGID, null);
+        return id is null || id.Equals("Unknown", StringComparison.OrdinalIgnoreCase) ? null : id;
+    }
+
+    private static string? Query(string ext, int what, string? verb = "open")
     {
         uint size = 0;
-        if (AssocQueryStringW(0x40 /* ASSOCF_NOTRUNCATE */, what, ext, "open", null, ref size) != 1 || size == 0) return null;
+        if (AssocQueryStringW(0x40 /* ASSOCF_NOTRUNCATE */, what, ext, verb, null, ref size) != 1 || size == 0) return null;
         var sb = new StringBuilder((int)size);
-        return AssocQueryStringW(0x40, what, ext, "open", sb, ref size) == 0 ? sb.ToString() : null;
+        return AssocQueryStringW(0x40, what, ext, verb, sb, ref size) == 0 ? sb.ToString() : null;
     }
 }

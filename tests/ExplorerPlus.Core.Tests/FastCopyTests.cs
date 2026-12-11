@@ -23,7 +23,12 @@ public class FastCopyTests : IDisposable
         foreach (var entry in _bin.Where(e => BinEntry.IsMatch(e)))
             try
             {
-                if (Directory.Exists(entry)) Directory.Delete(entry, true);
+                if (Directory.Exists(entry))
+                {
+                    // the copied tree has a read-only file, which Directory.Delete refuses
+                    ClearReadOnly(entry);
+                    Directory.Delete(entry, true);
+                }
                 else File.Delete(entry);
                 File.Delete(Path.Combine(Path.GetDirectoryName(entry)!, "$I" + Path.GetFileName(entry)[2..]));
             }
@@ -32,13 +37,18 @@ public class FastCopyTests : IDisposable
             for (var attempt = 0; attempt < 20 && Directory.Exists(folder); attempt++)
                 try
                 {
-                    var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
-                    foreach (var path in Directory.EnumerateFileSystemEntries(folder, "*", options))
-                        File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
+                    ClearReadOnly(folder);
                     Directory.Delete(folder, true);
                 }
                 // a folder that just held a junction can be busy for a moment
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
+    }
+
+    private static void ClearReadOnly(string folder)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (var path in Directory.EnumerateFileSystemEntries(folder, "*", options))
+            File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
     }
 
     private static Task<Pidl> ParseAsync(string path) => StaWorkerPool.General.Run(() => ShellNative.Parse(path));

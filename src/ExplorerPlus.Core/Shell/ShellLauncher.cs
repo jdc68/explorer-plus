@@ -17,6 +17,30 @@ public static class ShellLauncher
     public static Task OpenAsync(Pidl pidl, IntPtr owner, string? verb = null) =>
         StaWorkerPool.General.Run(() => Execute(pidl, owner, verb, null));
 
+    // files of one folder and type go to their default verb in one call, the rest one by one (I54)
+    public static Task OpenFilesAsync(IReadOnlyList<FolderEntry> files, IntPtr owner) =>
+        StaWorkerPool.General.Run(() =>
+        {
+            Exception? failed = null;
+            foreach (var group in OpenTogether.Group(files, Associations.ProgIdOf))
+            {
+                if (group.Count > 1)
+                {
+                    var opened = DefaultOpen.NotJoined;
+                    try { opened = ShellContextMenu.InvokeDefault([.. group.Select(f => f.GetPidl())], owner, Path.GetDirectoryName(group[0].Path)); }
+                    catch { }
+                    if (opened != DefaultOpen.NotJoined) continue;
+                }
+                foreach (var file in group)
+                {
+                    try { Execute(file.GetPidl(), owner, null, null); }
+                    catch (OperationCanceledException) { }
+                    catch (Exception ex) { failed ??= ex; }
+                }
+            }
+            if (failed is not null) throw failed;
+        });
+
     public static Task RunAsync(string file, string? arguments, string? workingDirectory, IntPtr owner, string? verb = null) =>
         StaWorkerPool.General.Run(() =>
         {

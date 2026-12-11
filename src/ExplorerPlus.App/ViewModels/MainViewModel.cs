@@ -502,16 +502,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         // Several folders: open each in its own tab (Explorer would open a window per folder).
         if (items.Count > 1 && target == OpenTarget.Here) target = OpenTarget.NewTab;
 
+        var files = new List<FolderEntry>();
         foreach (var item in items)
         {
             var location = await GetBrowseTargetAsync(item);
             if (location is not null) await NavigateAsync(location, target);
-            else if (target == OpenTarget.Here || !item.IsFolder)
-            {
-                if (!item.IsFolder) OpenedFiles.Note(item.Entry.Path);
-                await LaunchAsync(() => ShellLauncher.OpenAsync(item.Entry, Hwnd));
-            }
+            else if (!item.IsFolder) files.Add(item.Entry);
+            else if (target == OpenTarget.Here) await LaunchAsync(() => ShellLauncher.OpenAsync(item.Entry, Hwnd));
         }
+        if (files.Count == 0) return;
+        foreach (var file in files) OpenedFiles.Note(file.Path);
+        await LaunchAsync(() => ShellLauncher.OpenFilesAsync(files, Hwnd));
     }
 
     /// <summary>The location to browse into for an item, or null if the item should be launched.</summary>
