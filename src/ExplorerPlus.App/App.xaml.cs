@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using ExplorerPlus.App.Services;
 using ExplorerPlus.App.Views;
 using ExplorerPlus.Core.Integration;
@@ -16,6 +18,14 @@ public partial class App : Application
 {
     private readonly SingleInstance? _instance;
     private static bool _exiting;
+
+    // what a stop may take before the process ends anyway; --quit waits 10 s in Program.Main
+    private static readonly TimeSpan StopLimit = TimeSpan.FromSeconds(7);
+    private static readonly TimeSpan SessionLimit = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan EndSessionLimit = TimeSpan.FromSeconds(4);
+    private static TaskCompletionSource _quitNow = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private static int _quits, _quitting, _sessionHolds, _sessionHeld; // numbers, so an old wait can tell it was overtaken
+    private static QuitWaitWindow? _waitWindow;
 
     /// <param name="instance">The single-instance lock, already taken by <see cref="Program.Main"/>; null for the registration switches.</param>
     public App(SingleInstance? instance) => _instance = instance;
@@ -92,7 +102,8 @@ public partial class App : Application
         };
 
         _instance.Listen(args => Dispatcher.BeginInvoke(() => HandleCommandLine(args, fromOtherInstance: true)));
-        Background.Listen(ExitAll);
+        Background.Listen(ExitAll, HoldSession, OnEndSession);
+        BusyOperations.Shared.Changed += () => Current.Dispatcher.BeginInvoke(OnBusyChanged);
         CutItems.Start();
         HandleCommandLine(e.Args, fromOtherInstance: false);
         JumpLists.Schedule();
@@ -123,13 +134,103 @@ public partial class App : Application
         e.Handled = true;
     }
 
+    public static void ExitAll() => ExitAll(stopFirst: false);
+
     /// <summary>Closes every window and ends the process, also when Explorer+ would otherwise stay in the background.</summary>
-    public static void ExitAll()
+    public static void ExitAll(bool stopFirst)
     {
+        // running file operations are waited for; stopFirst (--quit, WM_CLOSE) asks them to stop cleanly instead
         _exiting = true;
+        if (stopFirst) _quitNow.TrySetResult();
         var windows = MainWindows.ToList();
-        if (windows.Count == 0) Current.Shutdown();
-        foreach (var w in windows) w.Close(); // the last one to close saves the session and shuts down
+        if (windows.Count == 0) QuitWhenDone();
+        foreach (var w in windows) w.Close(); // the last one to close saves the session and quits
+    }
+
+    private static async void QuitWhenDone()
+    {
+        if (_quitting != 0) return;
+        var quit = _quitting = ++_quits;
+        var busy = BusyOperations.Shared;
+        if (busy.Count > 0)
+        {
+            if (!_quitNow.Task.IsCompleted) ShowWaitWindow();
+            await busy.FinishAsync(_quitNow.Task, StopLimit);
+            if (_quitting != quit) return;
+        }
+        _waitWindow?.Done();
+        Current.Shutdown();
+    }
+
+    // a window asked for while a quit waits keeps Explorer+ running
+    private static void StayRunning()
+    {
+        if (_quitting == 0) return;
+        _quitting = 0;
+        _exiting = false;
+        _quitNow = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _waitWindow?.Done();
+    }
+
+    private static void ShowWaitWindow()
+    {
+        if (_waitWindow is not null) return;
+        var window = _waitWindow = new QuitWaitWindow(BusyOperations.Shared, () => ExitAll(stopFirst: true));
+        window.Closed += (_, _) => _waitWindow = null;
+        window.Show();
+    }
+
+    // WM_QUERYENDSESSION: true keeps sign-out or shutdown waiting while file operations run
+    private static bool HoldSession()
+    {
+        var busy = BusyOperations.Shared;
+        if (busy.Count == 0) return false;
+        var reason = BusyOperations.Describe(busy.Running);
+        Background.BlockShutdown(Background.Handle, reason);
+        if (_sessionHeld != 0) return true;
+        var hold = _sessionHeld = ++_sessionHolds;
+        ShowWaitWindow();
+        // the hidden listener may not be listed by Windows, the visible wait window is
+        if (_waitWindow is { } window) Background.BlockShutdown(new WindowInteropHelper(window).Handle, reason);
+        _ = QuitAfterSessionWaitAsync(hold);
+        return true;
+    }
+
+    private static async Task QuitAfterSessionWaitAsync(int hold)
+    {
+        var idle = await BusyOperations.Shared.WaitAsync(SessionLimit);
+        if (_sessionHeld == hold) ExitAll(stopFirst: !idle);
+    }
+
+    private static void OnEndSession(bool ending)
+    {
+        if (!ending)
+        {
+            // sign-out or shutdown was cancelled: the operations go on and Explorer+ stays
+            _sessionHeld = 0;
+            if (_quitting == 0) _waitWindow?.Done();
+            return;
+        }
+        ExitAll(stopFirst: true);
+        if (BusyOperations.Shared.Count == 0) return;
+        // Windows may end the process once this returns, so the clean stop is awaited here
+        var frame = new DispatcherFrame();
+        BusyOperations.Shared.WaitAsync(EndSessionLimit).ContinueWith(_ => frame.Continue = false);
+        Dispatcher.PushFrame(frame);
+    }
+
+    private static void OnBusyChanged()
+    {
+        var busy = BusyOperations.Shared;
+        if (busy.Count == 0) Background.UnblockShutdown();
+        else Background.UpdateShutdownReason(BusyOperations.Describe(busy.Running));
+    }
+
+    // WPF's own window answers WM_QUERYENDSESSION too and would shut down at once
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        if (HoldSession()) e.Cancel = true;
+        base.OnSessionEnding(e);
     }
 
     /// <summary>No window left, staying in the background: stop timers and give memory back.</summary>
@@ -181,7 +282,7 @@ public partial class App : Application
     {
         if (Program.IsOnly(args, Program.QuitArg))
         {
-            ExitAll();
+            ExitAll(stopFirst: true);
             return;
         }
         if (Program.IsOnly(args, Program.BackgroundArg))
@@ -198,6 +299,7 @@ public partial class App : Application
             return;
         }
 
+        StayRunning();
         var cmd = ExplorerCommandLine.Parse(args);
         var settings = AppSettings.Current;
         var targets = cmd.Paths.ToList();
@@ -281,7 +383,7 @@ public partial class App : Application
         settings.LastSession = window.ViewModel.SessionTabs.ToList();
         settings.Save();
         ShellClipboard.OleFlushClipboard(); // keep copied files pasteable after we exit
-        if (_exiting || !settings.KeepRunningInBackground) Current.Shutdown();
+        if (_exiting || !settings.KeepRunningInBackground) QuitWhenDone();
         else GoIdle();
     }
 

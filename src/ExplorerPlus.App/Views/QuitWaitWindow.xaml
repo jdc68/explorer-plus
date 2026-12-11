@@ -1,0 +1,16 @@
+<Window x:Class="ExplorerPlus.App.Views.QuitWaitWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Explorer+" Width="460" SizeToContent="Height" ResizeMode="NoResize"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" WindowStartupLocation="CenterScreen">
+    <StackPanel Margin="24,16,24,20">
+        <TextBlock x:Name="Heading" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,12" AutomationProperties.HeadingLevel="Level1" />
+        <ProgressBar IsIndeterminate="True" Height="4" AutomationProperties.Name="Waiting" />
+        <TextBlock x:Name="Detail" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Text="Quit now stops them; a file that is only partly copied is removed." />
+        <DockPanel Margin="0,20,0,0" LastChildFill="False">
+            <Button x:Name="QuitNowButton" DockPanel.Dock="Right" Content="Quit now" MinWidth="96" Click="OnQuitNow" />
+        </DockPanel>
+    </StackPanel>
+</Window>

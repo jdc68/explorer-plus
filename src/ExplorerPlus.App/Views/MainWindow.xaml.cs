@@ -233,6 +233,8 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        // an owned window closes with its owner, and closing a copy's progress window cancels the copy
+        foreach (var copy in OwnedWindows.OfType<CopyProgressWindow>().ToList()) copy.Release();
         var p = AppSettings.Current.Window;
         var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
         p.Left = bounds.Left;

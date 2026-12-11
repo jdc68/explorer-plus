@@ -207,6 +207,14 @@ public static class User32
     [DllImport("user32.dll")]
     public static extern int GetWindowThreadProcessId(IntPtr hWnd, IntPtr lpdwProcessId);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ShutdownBlockReasonCreate(IntPtr hWnd, string pwszReason);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ShutdownBlockReasonDestroy(IntPtr hWnd);
+
     [DllImport("user32.dll")]
     public static extern IntPtr CreatePopupMenu();
 

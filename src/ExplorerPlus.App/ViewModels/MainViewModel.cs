@@ -614,6 +614,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         // no shell progress window on our own walk
         using (progress)
         using (permanent && !confirm ? StatusProgress(log, "Deleting") : null)
+        using (BusyOperations.Shared.Enter(pidls.Count == 1 ? "Delete 1 item" : $"Delete {pidls.Count} items", BusyOperation.Delete, log.Stop))
             await FileOperations.DeleteAsync(pidls, Hwnd, permanent, confirm, log, expected);
         DeletedPaths.Report(paths.Concat(log.TopLevel(FileOpKind.Delete).Select(e => e.Source)));
         if (!permanent) UndoService.PushFrom(log, FileOpKind.Delete, "Delete");
@@ -629,7 +630,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 .Where(c => c.Item is not null && c.Destination is not null).Select(c => (c.Item!, c.Destination!)).ToList()));
         var (log, progress) = TrackedLog();
         FileOpResult result;
-        using (progress) result = await FileOperations.SyncAsync(deletes, copies, Hwnd, log);
+        using (progress)
+        using (BusyOperations.Shared.Enter("Sync folders", stop: log.Stop))
+            result = await FileOperations.SyncAsync(deletes, copies, Hwnd, log);
         DeletedPaths.Report(plan.Deletes);
         var recycled = log.TopLevel(FileOpKind.Delete).Where(e => e.RecycledItem is not null && e.Source is not null).ToList();
         var copied = log.TopLevel(FileOpKind.Copy).Select(e => e.Result).OfType<string>().ToList();
@@ -742,6 +745,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 var (log, progress) = TrackedLog();
                 using (progress)
                 using (var watch = move ? null : new CopyWatch(job, what, destinationName, w => CopyShown?.Invoke(w)))
+                using (job.QuitToken.Register(() =>
+                {
+                    log.Stop();
+                    watch?.Cancel();
+                }))
                     result = move
                         ? await FileOperations.MoveAsync(sources, destination, owner, log)
                         : await FileOperations.CopyAsync(sources, destination, owner, renameOnCollision: sameFolder, log: log,
@@ -761,7 +769,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 }
             }
             catch (Exception ex) { ShowNotice(ex.Message); }
-        });
+        }, move ? BusyOperation.Move : BusyOperation.Copy);
         return ran ? result : null;
     }
 
@@ -924,6 +932,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private async Task RunArchiveJobAsync(string label, Func<IProgress<double>, CancellationToken, Task<string>> job, Action<string> done)
     {
         var cts = _archiveCts = new CancellationTokenSource();
+        using var busy = BusyOperations.Shared.Enter(label, stop: cts.Cancel);
         OnPropertyChanged(nameof(IsArchiveBusy));
         var lastPercent = -1;
         var progress = new Progress<double>(p =>

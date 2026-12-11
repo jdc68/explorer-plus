@@ -156,6 +156,7 @@ public static class UndoService
         if (_busy || from.First is not { } node) return false;
         _busy = true;
         from.RemoveFirst();
+        using var running = BusyOperations.Shared.Enter((from == UndoStack ? "Undo " : "Redo ") + node.Value.Label.ToLowerInvariant());
         try
         {
             var inverse = await node.Value.RevertAsync(owner);

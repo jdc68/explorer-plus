@@ -13,12 +13,15 @@ public static class Background
     private const int WM_CLOSE = 0x0010, WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016;
 
     private static HwndSource? _listener;
+    private static readonly List<IntPtr> Blocked = [];
+
+    public static IntPtr Handle => _listener?.Handle ?? IntPtr.Zero;
 
     /// <summary>
     /// A hidden top-level window, so sign-out, the Restart Manager (installer upgrades) and a plain WM_CLOSE can ask
     /// Explorer+ to exit even while it has no visible window.
     /// </summary>
-    public static void Listen(Action exit)
+    public static void Listen(Action<bool> exit, Func<bool> holdSession, Action<bool> endSession)
     {
         _listener = new HwndSource(new HwndSourceParameters("Explorer+ background") { WindowStyle = 0, ParentWindow = IntPtr.Zero });
         _listener.AddHook((IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
@@ -27,15 +30,36 @@ public static class Background
             {
                 case WM_QUERYENDSESSION:
                     handled = true;
-                    return new IntPtr(1);
-                case WM_ENDSESSION when wParam != IntPtr.Zero:
+                    return new IntPtr(holdSession() ? 0 : 1);
+                case WM_ENDSESSION:
+                    handled = true;
+                    endSession(wParam != IntPtr.Zero);
+                    break;
                 case WM_CLOSE:
                     handled = true;
-                    exit();
+                    exit(true);
                     break;
             }
             return IntPtr.Zero;
         });
+    }
+
+    // the reason Windows shows while sign-out or shutdown waits; only from the thread that made the window
+    public static void BlockShutdown(IntPtr hwnd, string reason)
+    {
+        if (hwnd == IntPtr.Zero || !User32.ShutdownBlockReasonCreate(hwnd, reason)) return;
+        if (!Blocked.Contains(hwnd)) Blocked.Add(hwnd);
+    }
+
+    public static void UpdateShutdownReason(string reason)
+    {
+        foreach (var hwnd in Blocked) User32.ShutdownBlockReasonCreate(hwnd, reason);
+    }
+
+    public static void UnblockShutdown()
+    {
+        foreach (var hwnd in Blocked) User32.ShutdownBlockReasonDestroy(hwnd);
+        Blocked.Clear();
     }
 
     /// <summary>Gives memory back after the last window closes; caches that make the next window fast are kept.</summary>

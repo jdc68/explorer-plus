@@ -30,6 +30,15 @@ public sealed class TransferJob : ObservableObject
     // set while Explorer+ copies on its own, so the transfers list can cancel it
     public Action? Stop { get; set; }
 
+    private readonly CancellationTokenSource _quit = new();
+
+    // cancelled by Quit now; the work stops its copy through it
+    public CancellationToken QuitToken => _quit.Token;
+
+    internal void Quit() => _quit.Cancel();
+
+    internal BusyOperation? Busy { get; set; }
+
     internal TaskCompletionSource<bool> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public TransferState State
@@ -77,9 +86,12 @@ public static class TransferQueue
     /// folders it reads and writes; a null entry (a place that isn't a drive or share) makes it run alone. With queueing
     /// turned off in Settings, the job starts at once.
     /// </summary>
-    public static Task<bool> Enqueue(string title, string detail, IReadOnlyList<string?> paths, Func<TransferJob, Task> work)
+    public static Task<bool> Enqueue(string title, string detail, IReadOnlyList<string?> paths, Func<TransferJob, Task> work,
+        string kind = BusyOperation.Copy)
     {
         var job = new TransferJob(title, detail, paths, work);
+        // a queued job counts too, so a quit doesn't slip in between two jobs
+        job.Busy = BusyOperations.Shared.Enter(title, kind, () => StopForQuit(job));
         Jobs.Add(job);
         Scheduler.Add(job);
         Changed?.Invoke();
@@ -99,8 +111,16 @@ public static class TransferQueue
         if (!job.IsQueued || !Scheduler.Cancel(job)) return;
         Jobs.Remove(job);
         job.Done.TrySetResult(false);
+        job.Busy?.Dispose();
         Changed?.Invoke();
         StartReady();
+    }
+
+    private static void StopForQuit(TransferJob job)
+    {
+        // a job a cancel lets start is stopped too: its turn in the stop comes later
+        if (job.IsQueued) Cancel(job);
+        else job.Quit();
     }
 
     private static async Task ResolveAsync(TransferJob job)
@@ -126,6 +146,7 @@ public static class TransferQueue
         Scheduler.Finish(job);
         Jobs.Remove(job);
         job.Done.TrySetResult(true);
+        job.Busy?.Dispose();
         Changed?.Invoke();
         StartReady();
     }

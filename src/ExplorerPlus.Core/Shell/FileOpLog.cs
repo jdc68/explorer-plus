@@ -19,6 +19,7 @@ public sealed class FileOpLog : IFileOperationProgressSink
 {
     private readonly List<FileOpEntry> _entries = [];
     private readonly List<FileOpFailure> _failures = [];
+    private volatile bool _stopped;
 
     /// <summary>Raised on the operation's thread with the share of work done (0…1), for taskbar progress.</summary>
     public event Action<double>? Progress;
@@ -99,6 +100,13 @@ public sealed class FileOpLog : IFileOperationProgressSink
 
     internal void ReportProgress(double fraction) => Progress?.Invoke(Math.Clamp(fraction, 0, 1));
 
+    // the shell stops before its next item or chunk, as with Cancel in its progress window
+    public void Stop() => _stopped = true;
+
+    public bool IsStopped => _stopped;
+
+    private int Go => _stopped ? HResult.COPYENGINE_E_USER_CANCELLED : 0;
+
     private static string? PathOf(IShellItem? item) => item is null ? null : ShellNative.GetName(item, SIGDN.FILESYSPATH);
 
     private static Pidl? PidlOf(IShellItem? item)
@@ -109,7 +117,7 @@ public sealed class FileOpLog : IFileOperationProgressSink
 
     public int StartOperations() => 0;
     public int FinishOperations(int hrResult) => 0;
-    public int PreRenameItem(uint dwFlags, IShellItem? psiItem, string? pszNewName) => 0;
+    public int PreRenameItem(uint dwFlags, IShellItem? psiItem, string? pszNewName) => Go;
 
     public int PostRenameItem(uint dwFlags, IShellItem? psiItem, string? pszNewName, int hrRename, IShellItem? psiNewlyCreated)
     {
@@ -120,7 +128,7 @@ public sealed class FileOpLog : IFileOperationProgressSink
         return 0;
     }
 
-    public int PreMoveItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName) => 0;
+    public int PreMoveItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName) => Go;
 
     public int PostMoveItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName, int hrMove, IShellItem? psiNewlyCreated)
     {
@@ -130,7 +138,7 @@ public sealed class FileOpLog : IFileOperationProgressSink
         return 0;
     }
 
-    public int PreCopyItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName) => 0;
+    public int PreCopyItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName) => Go;
 
     public int PostCopyItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName, int hrCopy, IShellItem? psiNewlyCreated)
     {
@@ -140,7 +148,7 @@ public sealed class FileOpLog : IFileOperationProgressSink
         return 0;
     }
 
-    public int PreDeleteItem(uint dwFlags, IShellItem? psiItem) => 0;
+    public int PreDeleteItem(uint dwFlags, IShellItem? psiItem) => Go;
 
     public int PostDeleteItem(uint dwFlags, IShellItem? psiItem, int hrDelete, IShellItem? psiNewlyCreated)
     {
@@ -150,7 +158,7 @@ public sealed class FileOpLog : IFileOperationProgressSink
         return 0;
     }
 
-    public int PreNewItem(uint dwFlags, IShellItem? psiDestinationFolder, string? pszNewName) => 0;
+    public int PreNewItem(uint dwFlags, IShellItem? psiDestinationFolder, string? pszNewName) => Go;
 
     public int PostNewItem(uint dwFlags, IShellItem? psiDestinationFolder, string? pszNewName, string? pszTemplateName, uint dwFileAttributes, int hrNew, IShellItem? psiNewItem)
     {
@@ -161,7 +169,7 @@ public sealed class FileOpLog : IFileOperationProgressSink
     public int UpdateProgress(uint iWorkTotal, uint iWorkSoFar)
     {
         if (iWorkTotal > 0) Progress?.Invoke(Math.Clamp((double)iWorkSoFar / iWorkTotal, 0, 1));
-        return 0;
+        return Go;
     }
     public int ResetTimer() => 0;
     public int PauseTimer() => 0;

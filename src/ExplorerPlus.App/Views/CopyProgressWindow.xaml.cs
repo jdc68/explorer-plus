@@ -27,8 +27,19 @@ public partial class CopyProgressWindow : Window
     {
         var window = new CopyProgressWindow(watch);
         if (owner is { IsVisible: true }) window.Owner = owner;
-        else window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        else
+        {
+            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            window.ShowInTaskbar = true;
+        }
         window.Show();
+    }
+
+    // its window is closing and the copy goes on, so it stands on its own
+    public void Release()
+    {
+        Owner = null;
+        ShowInTaskbar = true;
     }
 
     private void OnEnded()
