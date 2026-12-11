@@ -550,7 +550,8 @@
                         IsEnabled="{Binding SelectedTab.CanGoUp}" AutomationProperties.Name="Up" />
                 <Button Style="{StaticResource IconButton}" Content="&#xE72C;" Click="OnRefreshClick" ToolTip="Refresh (F5)" AutomationProperties.Name="Refresh" />
             </StackPanel>
-            <views:AddressBar x:Name="Address" Grid.Column="1" />
+            <views:AddressBar x:Name="Address" Grid.Column="1"
+                              AllowDrop="True" DragEnter="OnAddressBarDragOver" DragOver="OnAddressBarDragOver" Drop="OnAddressBarDrop" />
             <Grid Grid.Column="2" Margin="6,0,0,0">
                 <TextBox x:Name="FilterBox" AutomationProperties.Name="Filter or search this folder" Text="{Binding SelectedTab.FilterText, UpdateSourceTrigger=PropertyChanged}"
                          VerticalContentAlignment="Center" Padding="30,0,8,0" MinHeight="32" PreviewKeyDown="OnFilterKeyDown"

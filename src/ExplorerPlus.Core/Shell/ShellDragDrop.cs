@@ -119,4 +119,16 @@ public static class ShellDragDrop
         catch (COMException) { return null; }
         finally { if (ptr != IntPtr.Zero) Marshal.Release(ptr); }
     }
+
+    public static bool CrumbAcceptsDrop(ShellLocation segment, IReadOnlyList<string>? draggedPaths)
+    {
+        // app-made lists borrow a real folder's PIDL, so the shell would drop into that folder
+        if (!segment.IsFolder || segment.IsSearch || segment.IsIndexSearch || segment.IsTagView || segment.IsDuplicates
+            || segment.IsRecentChanges || segment.IsFlat || segment.IsCleanup) return false;
+        if (segment.FileSystemPath is not { } folder || draggedPaths is null) return true;
+        var target = folder.TrimEnd('\\');
+        return !draggedPaths.Any(p =>
+            string.Equals(Path.GetDirectoryName(p.TrimEnd('\\'))?.TrimEnd('\\'), target, StringComparison.OrdinalIgnoreCase)
+            || FileLocks.IsSameOrUnder(target, p));
+    }
 }

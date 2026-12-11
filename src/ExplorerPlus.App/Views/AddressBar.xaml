@@ -37,12 +37,22 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Style="{StaticResource CrumbButton}" Content="{Binding Name}"
-                                            Click="OnSegmentClick" MouseUp="OnSegmentMouseUp" ToolTip="{Binding Location.EditText}" />
-                                    <Button Style="{StaticResource ChevronButton}" Content="&#xE76C;" Click="OnChevronClick"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Folders in {0}'}" />
-                                </StackPanel>
+                                <Grid>
+                                    <Border x:Name="DropMark" CornerRadius="4" BorderThickness="1" Visibility="Collapsed" IsHitTestVisible="False"
+                                            Background="{DynamicResource SubtleFillColorTertiaryBrush}"
+                                            BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource CrumbButton}" Content="{Binding Name}"
+                                                Click="OnSegmentClick" MouseUp="OnSegmentMouseUp" ToolTip="{Binding Location.EditText}" />
+                                        <Button Style="{StaticResource ChevronButton}" Content="&#xE76C;" Click="OnChevronClick"
+                                                AutomationProperties.Name="{Binding Name, StringFormat='Folders in {0}'}" />
+                                    </StackPanel>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                                        <Setter TargetName="DropMark" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

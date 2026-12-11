@@ -4,12 +4,11 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 ## Status (18 Nov 2026)
 
-- **Now:** nothing; I28 to I37, the loose ends turned into steps on 8 Dec 2026, I38 (#31) and the comparison's steps (I39, I40, I42 to I46, I49) are done. The next step is whatever the user picks.
-- **Next (proposed, 11 Dec 2026):** I50, dropping files onto an address bar segment (a bug the user reported; section 6, "Now and next").
+- **Now:** nothing; I28 to I37, the loose ends turned into steps on 8 Dec 2026, I38 (#31), the comparison's steps (I39, I40, I42 to I46, I49) and I50 (the address bar drop bug) are done. The next step is whatever the user picks.
 - **Proposed (11 Dec 2026):** every step from the comparison with another file manager's code (section 6, "Ideas from a comparison") that was taken up is done: I39, I40, I42 to I46 and I49 are built and released in 0.1.61. I41 and I48 (tabs) and I47 (the text viewer) are in the backlog, far off.
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57), I37 (0.1.58), I38 (0.1.59, [#31](https://github.com/jdc68/explorer-plus/issues/31)), I39 (0.1.61), I40 (0.1.61), I42 (0.1.61), I43 (0.1.61), I44 (0.1.61), I45 (0.1.61), I46 (0.1.61), I49 (0.1.61). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57), I37 (0.1.58), I38 (0.1.59, [#31](https://github.com/jdc68/explorer-plus/issues/31)), I39 (0.1.61), I40 (0.1.61), I42 (0.1.61), I43 (0.1.61), I44 (0.1.61), I45 (0.1.61), I46 (0.1.61), I49 (0.1.61), I50 (unreleased). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
@@ -146,12 +145,6 @@ From the 14 Nov 2026 brainstorm, in the order chosen with the user (not GitHub i
 
 I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 2026 (the user asked to tackle them one by one): bugs first, then the release flake, accessibility, the missing live updates, and the performance work last, since it is the biggest.
 
-**I50: drop onto an address bar segment (bug; about half a day; reported by the user on 11 Dec 2026).**
-- Dragging a file from `Desktop > New folder - Copy` onto the `Desktop` segment of the address bar shows the "no" cursor and the drop is refused. File Explorer moves the file into that folder (or copies it to another drive, with the usual Shift and Ctrl overrides).
-- Cause: the breadcrumb (`Views/AddressBar.xaml`, the `Crumbs` items with `CrumbButton`, laid out by `BreadcrumbPanel`) has no drop handler, so the drag falls through to `MainWindow.OnWindowDragOver`, which refuses anything that isn't a drop target (`MainWindow.DragDrop.cs`).
-- Fix: make each segment a drop target the way sidebar folders and tabs are (`OnSidebarDragOver` / `OnTabStripDragOver`: `DragOverTarget` with the segment's `Location` and its file-system folder, then `DropOnTarget`), so the same move/copy rules, the transfer queue and the fast move of I42 apply. The segment of the folder the items are already in refuses the drop, as Explorer does. Highlight the hovered segment while dragging. Virtual segments (This PC, Home) and ones that aren't folders refuse, unless the shell's own drop target takes them.
-- Check by hand: drag from the list and from another app onto a parent segment, onto the current folder's segment, and onto a segment hidden behind the overflow chevron.
-
 ### Ideas from a comparison (11 Dec 2026, proposed; none started)
 
 From reading how another open-source file manager (Arke, AGPL-3.0) differs from Explorer+. Only its ideas and the Windows formats and APIs it uses go into these specs, never its code: each step is written from Windows' documented behaviour (the `$I` file layout, `MoveFileExW`, `CopyFile2`). Its speed figures come from its README and weren't measured here, so each fast path starts with a measurement on this machine.
@@ -276,6 +269,7 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
   - Telegram, a browser, File Explorer and the desktop as drop targets (their labels), and Esc over the window [I5].
   - Drags between two windows and onto the sidebar or a tab, and right-drags [M6].
   - A cut made in File Explorer showing as cut [I2].
+  - Drops onto an address bar segment: a file from the list onto a parent segment (a move, Ctrl a copy, another drive a copy, Shift a move), onto its own folder's segment and onto the dragged folder's own segment (refused), the highlight in the dark and light theme, a right-drag (the shell's menu), Ctrl+Z after it, a drag from the other pane, from the Shelf and from another Explorer+ window, a file from File Explorer or the desktop onto its own folder's segment and onto a parent one, a browser download, the Recycle Bin and This PC segments, and a zip folder's segment [I50].
 - **Power features:**
   - Quick Look with real photos, videos and Office files, and on a second monitor [M5].
   - Batch rename across search results, and the palette with the mouse [M5].
@@ -307,6 +301,7 @@ Known gaps left on purpose, by design or until the user decides. The others beca
 - **Clean up:** no one-click "delete all" (as planned), and old files go by the newer of the modified and created times, since the index has no last-access time [I18].
 - **Shelf** items are paths only, so things without one (inside a zip, on a phone, a mail attachment that offers only file contents) can't go on it [I21].
 - **Lighter items and rows** weren't built: an item is about 450–550 bytes in four objects, but a keystroke and a load are WPF's row building and UI Automation, and stripping the Name cell to its icon and text saved only about 5% of a keystroke. The idle working set (199 MB, 20 MB of it managed) is native; the menu warm-up's shell extensions are its biggest part we control [I36].
+- **The address bar has no overflow chevron:** segments that don't fit are simply not shown (`BreadcrumbPanel` gives them no room), so they can't be clicked or dropped on. Explorer's "«" menu of hidden segments, with drops onto its entries, would be a step of its own [I50].
 - **Our own instant item menu** with lazily loaded shell entries (section 1), the way to the menu's 30 ms target, isn't planned [I15].
 
 ## 7. Architecture

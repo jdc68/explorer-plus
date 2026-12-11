@@ -129,7 +129,7 @@ public partial class MainWindow
     private IntPtr _dropData;
     private IDropTargetHelper? _dropHelper;
     private bool _helperEntered;
-    private ItemViewModel? _dropHighlight;
+    private object? _dropHighlight;
     private DispatcherTimer? _tabSwitchTimer;
     private TabViewModel? _tabSwitchCandidate;
     private bool _dropRightButton;
@@ -187,7 +187,7 @@ public partial class MainWindow
         }
         else effect = _drop.Over(keys, pt, allowed);
 
-        SetDropHighlight(key as ItemViewModel);
+        SetDropHighlight(key is BreadcrumbSegment && effect == DropEffect.None ? null : key);
         e.Effects = (DragDropEffects)effect;
         _dropHelper?.DragOver(ref pt, effect);
     }
@@ -260,12 +260,19 @@ public partial class MainWindow
         _dropData = IntPtr.Zero;
     }
 
-    private void SetDropHighlight(ItemViewModel? item)
+    private void SetDropHighlight(object? target)
     {
-        if (ReferenceEquals(_dropHighlight, item)) return;
-        if (_dropHighlight is not null) _dropHighlight.IsDropTarget = false;
-        _dropHighlight = item;
-        if (item is not null) item.IsDropTarget = true;
+        if (target is not (ItemViewModel or BreadcrumbSegment)) target = null;
+        if (ReferenceEquals(_dropHighlight, target)) return;
+        MarkDropTarget(_dropHighlight, false);
+        _dropHighlight = target;
+        MarkDropTarget(target, true);
+    }
+
+    private static void MarkDropTarget(object? target, bool on)
+    {
+        if (target is ItemViewModel item) item.IsDropTarget = on;
+        else if (target is BreadcrumbSegment segment) segment.IsDropTarget = on;
     }
 
     private const DragDropKeyStates MouseButtons =
@@ -363,6 +370,19 @@ public partial class MainWindow
     }
 
     private void OnTabStripDrop(object sender, DragEventArgs e) => DropOnTarget(e);
+
+    private void OnAddressBarDragOver(object sender, DragEventArgs e)
+    {
+        if (FindAncestor<Button>(e.OriginalSource as DependencyObject)?.DataContext is not BreadcrumbSegment { Location: var location } segment
+            || !ShellDragDrop.CrumbAcceptsDrop(location, _internalDragPaths))
+        {
+            DragOverTarget(e, null, () => null);
+            return;
+        }
+        DragOverTarget(e, segment, () => (location.Pidl, false), FolderOf(location));
+    }
+
+    private void OnAddressBarDrop(object sender, DragEventArgs e) => DropOnTarget(e);
 
     // ================= Marquee (rubber-band) selection =================
 

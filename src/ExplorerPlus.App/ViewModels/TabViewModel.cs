@@ -11,10 +11,18 @@ using ExplorerPlus.Interop;
 
 namespace ExplorerPlus.App.ViewModels;
 
-public sealed class BreadcrumbSegment(ShellLocation location)
+public sealed class BreadcrumbSegment(ShellLocation location) : ObservableObject
 {
+    private bool _isDropTarget;
+
     public ShellLocation Location { get; } = location;
     public string Name => Location.DisplayName;
+
+    public bool IsDropTarget
+    {
+        get => _isDropTarget;
+        set => Set(ref _isDropTarget, value);
+    }
 }
 
 public sealed class TabViewModel : ObservableObject, IDisposable
