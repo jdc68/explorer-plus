@@ -34,6 +34,10 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private int _allVersion;
     private bool _isLoading;
     private bool _dirtyDuringLoad;
+    private List<string>? _goneDuringLoad;
+    private HashSet<string>? _recheckIn;
+    private bool _recheckAll;
+    private CancellationTokenSource? _recheckDebounce;
     private string? _error;
     private string _filterText = "";
     private SortColumn _sortColumn = SortColumn.Name;
@@ -66,6 +70,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         FrequentFolders.Changed += OnFrequentChanged;
         Tags.Changed += OnTagsChanged;
         CutItems.Changed += OnCutChanged;
+        DeletedPaths.Reported += OnPathsDeleted;
     }
 
     public RangeObservableCollection<ItemViewModel> Items { get; } = new();
@@ -375,10 +380,16 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private IDisposable? WatchFor(ShellLocation location)
     {
         // A search would restart on every change anywhere below it; F5 runs it again instead.
-        if (location.IsTagView || location.IsDuplicates || location.IsRecentChanges || location.IsFlat || location.IsCleanup)
+        if (location.IsSearch || location.IsTagView || location.IsDuplicates || location.IsRecentChanges || location.IsFlat || location.IsCleanup)
         {
-            var gone = ShellChangeWatcher.Instance.Watch(Pidl.Desktop, true, SHCNE.DELETE | SHCNE.RMDIR | SHCNE.RENAMEITEM | SHCNE.RENAMEFOLDER,
-                c => RemoveGone(c.Path1));
+            var gone = ShellChangeWatcher.Instance.Watch(Pidl.Desktop, true,
+                SHCNE.DELETE | SHCNE.RMDIR | SHCNE.RENAMEITEM | SHCNE.RENAMEFOLDER | SHCNE.UPDATEDIR, c =>
+                {
+                    // many deletes at once come as one "everything changed" (the root) instead
+                    if (c.Event != SHCNE.UPDATEDIR) RemoveGone(c.Path1);
+                    else if (c.IsRoot) Recheck(null);
+                    else if (c.Path1 is { } folder) Recheck(folder);
+                });
             if (!location.IsRecentChanges) return gone;
             // the list's own churn (AppData) would run it again and again for nothing (I32)
             var appData = location.RecentIncludesAppData;
@@ -390,7 +401,6 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             });
             return new Both(gone, live);
         }
-        if (location.IsSearch) return null;
         if (location.IsHome)
         {
             // Stars and settings raise their own events; opening a file anywhere updates the Recent folder.
@@ -681,6 +691,12 @@ public sealed class TabViewModel : ObservableObject, IDisposable
                 IsLoading = false;
                 OnPropertyChanged(nameof(ShowEmptyMessage));
                 if (_dirtyDuringLoad) ScheduleRefresh();
+                if (_goneDuringLoad is { } gone)
+                {
+                    _goneDuringLoad = null;
+                    foreach (var p in gone) RemoveGone(p);
+                }
+                if (_recheckAll || _recheckIn is not null) ScheduleRecheck();
             }
         }
     }
@@ -1166,13 +1182,18 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         UpdateStatus();
     }
 
-    // tag views and duplicates aren't folders, so they hear about deletes from anywhere
+    // searches, tag views and duplicates aren't folders, so they hear about deletes from anywhere
     private void RemoveGone(string? path)
     {
-        if (path is null || _isLoading) return;
+        if (path is null) return;
+        if (_isLoading) { (_goneDuringLoad ??= []).Add(path); return; }
         if (_location?.DuplicatesIn is { } root && !IsSameOrInside(path, root.TrimEnd('\\'))) return;
         var folder = path.TrimEnd('\\');
-        var gone = _all.Where(i => i.Entry.Path is { } p && IsSameOrInside(p, folder)).ToList();
+        Drop(_all.Where(i => i.Entry.Path is { } p && IsSameOrInside(p, folder)).ToList());
+    }
+
+    private void Drop(List<ItemViewModel> gone)
+    {
         if (gone.Count == 0) return;
         if (_location?.IsDuplicates == true)
         {
@@ -1180,15 +1201,58 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             var left = _all.Except(gone).GroupBy(i => i.Entry.Section).Where(g => g.Count() == 1).SelectMany(g => g);
             gone.AddRange(left.ToList());
         }
+        var set = gone.ToHashSet();
         _allVersion++;
+        _all.RemoveAll(set.Contains);
         foreach (var vm in gone)
-        {
-            _all.Remove(vm);
-            Items.Remove(vm);
             if (_byName.TryGetValue(vm.Name, out var known) && known == vm) _byName.Remove(vm.Name);
-        }
+        Items.Update(Items.Where(i => !set.Contains(i)).ToList(), SingleChangeLimit);
         OnPropertyChanged(nameof(ShowEmptyMessage));
         UpdateStatus();
+    }
+
+    private void OnPathsDeleted(IReadOnlyList<string> paths)
+    {
+        if (Kind != LocationKind.Search) return;
+        foreach (var p in paths) Recheck(p);
+    }
+
+    // which rows below the folder (null: all of them) are gone from the disk
+    private void Recheck(string? folder)
+    {
+        if (folder is null) _recheckAll = true;
+        else (_recheckIn ??= new(StringComparer.OrdinalIgnoreCase)).Add(folder.TrimEnd('\\'));
+        if (!_isLoading) ScheduleRecheck();
+    }
+
+    private void ScheduleRecheck()
+    {
+        _recheckDebounce?.Cancel();
+        var cts = _recheckDebounce = new CancellationTokenSource();
+        Task.Delay(150, cts.Token).ContinueWith(t =>
+        {
+            if (!t.IsCanceled) _ = RecheckAsync();
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    private async Task RecheckAsync()
+    {
+        if (_isLoading) return;
+        var all = _recheckAll;
+        var folders = _recheckIn;
+        _recheckAll = false;
+        _recheckIn = null;
+        if (!all && folders is null) return;
+        var rows = _all.Where(i => i.Entry.Path is { } p && (all || folders!.Any(f => IsSameOrInside(p, f)))).ToList();
+        if (rows.Count == 0) return;
+        var version = _allVersion;
+        var gone = await Task.Run(() => rows.Where(i => !Path.Exists(i.Entry.Path)).ToList());
+        if (_allVersion != version)
+        {
+            var now = _all.ToHashSet();
+            gone.RemoveAll(i => !now.Contains(i));
+        }
+        Drop(gone);
     }
 
     private void OnTagsChanged()
@@ -1478,6 +1542,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         FrequentFolders.Changed -= OnFrequentChanged;
         Tags.Changed -= OnTagsChanged;
         CutItems.Changed -= OnCutChanged;
+        DeletedPaths.Reported -= OnPathsDeleted;
         _watch?.Dispose();
         _sizeTracking?.Dispose();
         _driveTimer?.Stop();

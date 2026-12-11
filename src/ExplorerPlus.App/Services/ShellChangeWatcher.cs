@@ -5,7 +5,8 @@ using ExplorerPlus.Interop;
 
 namespace ExplorerPlus.App.Services;
 
-public sealed record ShellChange(SHCNE Event, string? Path1, string? Path2);
+// IsRoot: the first item is the namespace root (Path1 then reads as the Desktop folder)
+public sealed record ShellChange(SHCNE Event, string? Path1, string? Path2, bool IsRoot = false);
 
 public sealed class ShellChangeWatcher
 {
@@ -15,7 +16,10 @@ public sealed class ShellChangeWatcher
     private readonly Dictionary<int, (uint Id, Action<ShellChange> Callback)> _registrations = [];
     private int _next;
 
-    public static ShellChangeWatcher Instance { get; } = new();
+    private static ShellChangeWatcher? _instance;
+
+    // a new one when the thread that made the last one has ended (tests run each on a thread of its own)
+    public static ShellChangeWatcher Instance => _instance is { _window.IsDisposed: false } live ? live : _instance = new();
 
     private ShellChangeWatcher()
     {
@@ -53,7 +57,7 @@ public sealed class ShellChangeWatcher
         {
             var p1 = Marshal.ReadIntPtr(pppidl);
             var p2 = Marshal.ReadIntPtr(pppidl, IntPtr.Size);
-            change = new ShellChange((SHCNE)ev, PathOf(p1), PathOf(p2));
+            change = new ShellChange((SHCNE)ev, PathOf(p1), PathOf(p2), p1 != IntPtr.Zero && Marshal.ReadInt16(p1) == 0);
         }
         finally { Shell32.SHChangeNotification_Unlock(hLock); }
 

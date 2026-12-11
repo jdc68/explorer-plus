@@ -587,6 +587,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         var (log, progress) = TrackedLog();
         using (progress) await FileOperations.DeleteAsync(pidls, Hwnd, permanent, confirm, log);
+        DeletedPaths.Report(paths.Concat(log.TopLevel(FileOpKind.Delete).Select(e => e.Source)));
         if (!permanent) UndoService.PushFrom(log, FileOpKind.Delete, "Delete");
         if (paths.Count > 0) await ReportInUseAsync(log, FileOpKind.Delete, () => DeletePathsAsync(paths, permanent));
     }
@@ -601,6 +602,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var (log, progress) = TrackedLog();
         FileOpResult result;
         using (progress) result = await FileOperations.SyncAsync(deletes, copies, Hwnd, log);
+        DeletedPaths.Report(plan.Deletes);
         var recycled = log.TopLevel(FileOpKind.Delete).Where(e => e.RecycledItem is not null && e.Source is not null).ToList();
         var copied = log.TopLevel(FileOpKind.Copy).Select(e => e.Result).OfType<string>().ToList();
         var steps = new List<UndoRecord>();
