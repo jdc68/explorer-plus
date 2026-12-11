@@ -6,8 +6,8 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using ExplorerPlus.App.Services;
 using ExplorerPlus.App.ViewModels;
-using ExplorerPlus.Core.Navigation;
 using ExplorerPlus.Core.Shell;
+using ExplorerPlus.Indexing;
 
 namespace ExplorerPlus.App.Views;
 

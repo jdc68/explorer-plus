@@ -8,6 +8,12 @@ namespace ExplorerPlus.Indexing;
 /// </summary>
 public sealed class IndexQuery
 {
+    // decided with the user: the typo pass runs only when the exact one finds fewer than this
+    public const int TypoThreshold = 5;
+
+    // typo hits rank below every exact one, keeping whole name, prefix and other among themselves
+    public const int SimilarRank = 3;
+
     private readonly Term[] _nameTerms;
     private readonly Term[] _pathTerms;
 
@@ -22,6 +28,9 @@ public sealed class IndexQuery
 
     public bool HasPathTerms => _pathTerms.Length > 0;
 
+    // a plain name word long enough to forgive a typo in; wildcards, path words and exclusions stay exact
+    public bool CanForgiveTypos => _nameTerms.Any(t => t.Typos is not null);
+
     public static IndexQuery Parse(string text)
     {
         var names = new List<Term>();
@@ -33,7 +42,8 @@ public sealed class IndexQuery
             if (body.Length == 0) continue;
             var isPath = body.Contains('\\') || body.Contains('/');
             if (isPath) body = body.Replace('/', '\\');
-            var term = new Term(body, body.AsSpan().IndexOfAny('*', '?') >= 0, negate);
+            var wildcard = body.AsSpan().IndexOfAny('*', '?') >= 0;
+            var term = new Term(body, wildcard, negate, wildcard || negate || isPath ? null : FuzzyMatch.Typos(body));
             (isPath ? paths : names).Add(term);
         }
         return new IndexQuery([.. names], [.. paths]);
@@ -79,6 +89,39 @@ public sealed class IndexQuery
         return true;
     }
 
+    // passes with a typo in at least one word, so never what MatchesName passes; ranks from SimilarRank up
+    public bool MatchesNameWithTypos(ReadOnlySpan<char> name, out int rank)
+    {
+        rank = SimilarRank + 2;
+        var ranked = false;
+        var typo = false;
+        foreach (var term in _nameTerms)
+        {
+            var exact = term.Matches(name);
+            if (term.Negate)
+            {
+                if (exact) return false;
+                continue;
+            }
+            if (!exact)
+            {
+                if (term.Typos is null || !term.Typos.IsNear(name)) return false;
+                typo = true;
+            }
+            if (ranked) continue;
+            ranked = true;
+            rank = SimilarRank + (term.Wildcard ? 1 : exact ? RankOf(name, term.Text) : NearRankOf(name, term.Text));
+        }
+        return typo;
+    }
+
+    // the tier a returned name falls in, as the service ranked it: exact 0 to 2, with a typo 3 to 5
+    public int TierOf(ReadOnlySpan<char> name)
+    {
+        if (MatchesName(name, out var rank)) return rank;
+        return MatchesNameWithTypos(name, out rank) ? rank : 2;
+    }
+
     public bool MatchesPath(ReadOnlySpan<char> path)
     {
         foreach (var term in _pathTerms)
@@ -94,7 +137,16 @@ public sealed class IndexQuery
         return dot == word.Length ? 0 : 1;
     }
 
-    private sealed record Term(string Text, bool Wildcard, bool Negate)
+    private static int NearRankOf(ReadOnlySpan<char> name, string word)
+    {
+        var dot = name.LastIndexOf('.');
+        if (FuzzyMatch.WithinOneEdit(name, word) || dot > 0 && FuzzyMatch.WithinOneEdit(name[..dot], word)) return 0;
+        for (var length = word.Length - 1; length <= word.Length + 1 && length <= name.Length; length++)
+            if (FuzzyMatch.WithinOneEdit(name[..length], word)) return 1;
+        return 2;
+    }
+
+    private sealed record Term(string Text, bool Wildcard, bool Negate, TypoPattern? Typos)
     {
         public bool Matches(ReadOnlySpan<char> text) =>
             Wildcard ? Glob.IsMatch(Text, text) : text.Contains(Text, StringComparison.OrdinalIgnoreCase);

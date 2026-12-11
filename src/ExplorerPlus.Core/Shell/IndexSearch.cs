@@ -40,6 +40,9 @@ public static partial class IndexSearch
     /// <summary>Whether hidden and protected files are searched; set by the app from its settings.</summary>
     public static Func<IndexSearchOptions>? Options { get; set; }
 
+    // how much the user opened a file through Explorer+ (0 never), set by the app; called off the UI thread
+    public static Func<string, double>? Usage { get; set; }
+
     public static bool IsUrl(string? text) => text is not null && text.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
@@ -136,14 +139,58 @@ public static partial class IndexSearch
         }
         var options = Options?.Invoke() ?? new IndexSearchOptions();
         var scope = location.SearchScope is { IsThisPC: false, FileSystemPath: { } path } ? path : null;
-        var request = new SearchRequest(location.SearchQuery ?? "", scope, Limit, options.IncludeHidden, options.IncludeProtected);
-        var response = IndexClient.SearchAsync(request, ct).GetAwaiter().GetResult()
-                       ?? throw new IOException("The Explorer+ index service isn't responding.");
+        // an older service turns down the typo flag, so it only goes to one that says it takes it
+        var typos = GetStatusAsync(ct: ct).GetAwaiter().GetResult() is { HasTypos: true };
+        var request = new SearchRequest(location.SearchQuery ?? "", scope, Limit, options.IncludeHidden, options.IncludeProtected, typos);
+        var response = IndexClient.SearchAsync(request, ct).GetAwaiter().GetResult();
+        if (response is null && typos) response = IndexClient.SearchAsync(request with { Typos = false }, ct).GetAwaiter().GetResult();
+        if (response is null) throw new IOException("The Explorer+ index service isn't responding.");
         if (response.Status == SearchStatus.NotIndexed) throw new IOException("This folder isn't on a drive the index service reads.");
         info.Total = response.Total;
         info.Count = response.Hits.Count;
         info.Scanning = response.Scanning;
-        foreach (var entry in ToEntries(response.Hits, ct)) yield return entry;
+        var order = 0;
+        foreach (var entry in ToEntries(Rank(response.Hits, request.Query, Usage, ProfileFolder), ct))
+        {
+            entry.SectionOrder = order++;
+            yield return entry;
+        }
+    }
+
+    private static readonly string ProfileFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    // the service's tiers stay; inside one, files opened before, then the profile's, the rest, system folders
+    internal static List<SearchHit> Rank(List<SearchHit> hits, string query, Func<string, double>? usage, string? profile)
+    {
+        var parsed = IndexQuery.Parse(query);
+        return hits
+            .Select((hit, i) => (Hit: hit, Tier: parsed.TierOf(Path.GetFileName(hit.Path.AsSpan())), Used: usage?.Invoke(hit.Path) ?? 0,
+                Place: PlaceOf(hit.Path, profile), Index: i))
+            .OrderBy(x => x.Tier)
+            .ThenByDescending(x => x.Used)
+            .ThenBy(x => x.Place)
+            .ThenBy(x => x.Index)
+            .Select(x => x.Hit)
+            .ToList();
+    }
+
+    // 0 under the profile (not its AppData), 2 in Windows, Program Files or ProgramData on any drive, 1 elsewhere
+    internal static int PlaceOf(string path, string? profile)
+    {
+        if (!string.IsNullOrEmpty(profile) && path.Length > profile.Length && path[profile.Length] == '\\' &&
+            path.StartsWith(profile, StringComparison.OrdinalIgnoreCase))
+        {
+            var rest = path.AsSpan(profile.Length + 1);
+            return rest.StartsWith("AppData", StringComparison.OrdinalIgnoreCase) && (rest.Length == 7 || rest[7] == '\\') ? 1 : 0;
+        }
+        var root = Path.GetPathRoot(path.AsSpan()).Length;
+        if (root == 0) return 1;
+        var top = path.AsSpan(root);
+        var slash = top.IndexOf('\\');
+        if (slash >= 0) top = top[..slash];
+        return top.Equals("Windows", StringComparison.OrdinalIgnoreCase) || top.Equals("Program Files", StringComparison.OrdinalIgnoreCase) ||
+               top.Equals("Program Files (x86)", StringComparison.OrdinalIgnoreCase) || top.Equals("ProgramData", StringComparison.OrdinalIgnoreCase)
+            ? 2 : 1;
     }
 
     // the hits as entries, in order; ones without a size or time are statted a chunk at a time

@@ -879,7 +879,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private bool IsThisPC => Kind == LocationKind.ThisPC;
     private bool IsNetwork => Kind == LocationKind.Network;
     // recent changes come newest first, by the newer of the modified and created times; clean-up lists biggest first
-    private bool KeepsOwnOrder => IsHome || IsThisPC || _location?.IsRecentChanges == true || IsCleanup;
+    private bool KeepsOwnOrder => IsHome || IsThisPC || _location?.IsRecentChanges == true || IsCleanup || _location?.IsIndexSearch == true;
     private SortColumn DefaultSort => KeepsOwnOrder ? SortColumn.Default : SortColumn.Name;
     private string? DefaultGroup => IsHome || IsThisPC || IsNetwork || _location?.IsDuplicates == true || IsFlat ? ColumnCatalog.Section : null;
     private ViewMode DefaultMode => IsThisPC || IsNetwork ? ViewMode.Tiles : ViewMode.Details;

@@ -5,10 +5,10 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 ## Status (18 Nov 2026)
 
 - **Now:** nothing; I28 to I37, the loose ends turned into steps on 8 Dec 2026, and I38 (#31) are done. The next step is whatever the user picks.
-- **Proposed, order not yet confirmed (11 Dec 2026):** I39, I40 and I42 to I45 are built (unreleased, on their branch); I46 and I49 are still open, from a comparison with another file manager's code (section 6, "Ideas from a comparison"). Quick wins first (I39, I40, I42, I43; done), then the fast Recycle Bin (I44, done) and delete (I45, done), search (I46), and parallel copy last (I49). I41 and I48 (tabs) and I47 (the text viewer) are in the backlog, far off.
+- **Proposed, order not yet confirmed (11 Dec 2026):** I39, I40 and I42 to I46 are built (unreleased, on their branch); I49 is still open, from a comparison with another file manager's code (section 6, "Ideas from a comparison"). Quick wins first (I39, I40, I42, I43; done), then the fast Recycle Bin (I44, done) and delete (I45, done), search (I46, done), and parallel copy last (I49). I41 and I48 (tabs) and I47 (the text viewer) are in the backlog, far off.
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57), I37 (0.1.58), I38 (0.1.59, [#31](https://github.com/jdc68/explorer-plus/issues/31)), I39 (unreleased), I40 (unreleased), I42 (unreleased), I43 (unreleased), I44 (unreleased), I45 (unreleased). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57), I37 (0.1.58), I38 (0.1.59, [#31](https://github.com/jdc68/explorer-plus/issues/31)), I39 (unreleased), I40 (unreleased), I42 (unreleased), I43 (unreleased), I44 (unreleased), I45 (unreleased), I46 (unreleased). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
@@ -278,6 +278,7 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
   - The Settings buttons (Turn on, Update, Turn off and remove) [M6].
   - Removal when Explorer+ is uninstalled, a second Windows user, and results tabs restored from the session [M6].
   - The app right after the service starts, before sizes are read [I4].
+  - Typo search and ranking with the service updated from Settings: a misspelled word (one wrong, missing, extra or swapped letter) finding the file, exact hits above the typo ones, files opened through Explorer+ and the profile's files first in their tier, the ranked order after sorting by a column and back, Clear history (Settings) clearing the opened files, and the palette as before [I46].
   - Recent changes with real results: Update the service from Settings, then each span, Include AppData, a folder's own recent changes, the 10,000 cut on 7 days, deletes from the list, and a tab restored from the session [I17]. The list updating by itself while files change, scrolled down and with a selection [I32].
 - **Flat view:** the index route after updating the service from Settings (a drive root, a folder with more than 10,000 files, "(the first 10,000 of N files)"), the type bar with your own view-rule extensions, deletes and renames in the list, and the toggle in the right pane [I19].
 - **Clean up:** the old files' other ages and sizes (and that they're remembered), the 10,000 cut, deleting rows (Recycle Bin, rows go away), a restored tab, and the entries in More, the palette and a drive tile's menu [I18].
@@ -307,7 +308,7 @@ src/ExplorerPlus.Interop       hand-written P/Invoke + [ComImport] shell interfa
                                IShellFolder, IContextMenu2/3, IFileOperation …), FileOperationSink, Preview, Search,
                                ShellLink, ShellWindows, DragDrop, Imaging, Volumes, RestartManager
 src/ExplorerPlus.Indexing      no WPF, no shell: VolumeIndex (flat per-record arrays, parallel search, folder totals),
-                               IndexQuery, VolumeReader (MFT enumeration + USN journal), MftReader (raw $MFT sizes,
+                               IndexQuery (with the typo pass), FuzzyMatch (palette scores, one-edit matching), VolumeReader (MFT enumeration + USN journal), MftReader (raw $MFT sizes,
                                modified and created times), IndexHost (volumes, impersonated search, recent changes and clean-up lists), IndexProtocol, IndexClient
 src/ExplorerPlus.IndexService  LocalSystem Windows service (raw advapi32, no NuGet): ServiceRunner, PipeServer,
                                ServiceInstaller
@@ -321,8 +322,8 @@ src/ExplorerPlus.Core          no WPF
                                  Archives, BatchRename, FolderCompare, WindowsQuickAccess, FileLocks, DiskUsage
                                fast paths: FastMove, FastRecycle, FastDelete (own permanent delete), ShellNotify
                                data: PropertyReader, ThumbnailExtractor, PreviewHandlers, FolderSizeService,
-                                 DriveService, GitStatus, FolderHistory, SizeFormat, NaturalComparer
-  Navigation/                  PathParser, ExplorerCommandLine, FuzzyMatch
+                                 DriveService, GitStatus, FolderHistory, FileUsage, SizeFormat, NaturalComparer
+  Navigation/                  PathParser, ExplorerCommandLine
   Integration/                 DefaultFileManager, InheritedEnvironment
   Threading/                   StaWorkerPool
 src/ExplorerPlus.App           WPF, .NET 9 Fluent theme; Program (single instance before WPF), App
@@ -336,7 +337,7 @@ src/ExplorerPlus.App           WPF, .NET 9 Fluent theme; Program (single instanc
   Services/                    AppSettings, AppPaths, SingleInstance, Background, FolderViewStore, IconCache,
                                ThumbnailService, PreviewLoader, FolderSizeWatcher, ShellChangeWatcher, UndoService,
                                TransferQueue, CutItems, DeletedPaths, Stars, Tags, Workspaces, QuickAccess, QuickAccessSync,
-                               FrequentFolders, JumpLists, ShellWindowRegistration + ShellWindowSite, IndexServiceSetup,
+                               FrequentFolders, OpenedFiles, JumpLists, ShellWindowRegistration + ShellWindowSite, IndexServiceSetup,
                                PerfProbe
 installer/                     WiX 5 per-user MSI (Package.wxs), build.ps1 (build, install, release), perf.ps1,
                                winget manifest templates

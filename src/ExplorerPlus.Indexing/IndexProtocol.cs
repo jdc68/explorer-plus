@@ -16,7 +16,8 @@ public abstract record IndexRequest;
 
 public sealed record StatusRequest : IndexRequest;
 
-public sealed record SearchRequest(string Query, string? Scope, int Limit, bool IncludeHidden, bool IncludeProtected) : IndexRequest;
+// Typos: a typo pass when the exact one finds fewer than IndexQuery.TypoThreshold (protocol 6)
+public sealed record SearchRequest(string Query, string? Scope, int Limit, bool IncludeHidden, bool IncludeProtected, bool Typos = false) : IndexRequest;
 
 public sealed record FolderSizesRequest(List<string> Paths) : IndexRequest;
 
@@ -53,6 +54,8 @@ public sealed record StatusResponse(string Version, List<VolumeStatus> Volumes, 
     public bool HasFiles => Protocol >= IndexProtocol.FilesVersion;
 
     public bool HasCleanup => Protocol >= IndexProtocol.CleanupVersion;
+
+    public bool HasTypos => Protocol >= IndexProtocol.TyposVersion;
 }
 
 /// <summary>
@@ -62,12 +65,13 @@ public sealed record StatusResponse(string Version, List<VolumeStatus> Volumes, 
 public static class IndexProtocol
 {
     public const string PipeName = "ExplorerPlus.Index";
-    public const int ProtocolVersion = 5;
+    public const int ProtocolVersion = 6;
 
     // requests a version-3 service also takes are still sent as 3, so it keeps serving them until it is updated
     public const int RequestVersion = 3;
     public const int FilesVersion = 4;
     public const int CleanupVersion = 5;
+    public const int TyposVersion = 6;
     public const int MaxExtensions = 1000;
 
     // status requests keep the first version's number, so an older service still says which version it is
@@ -92,15 +96,17 @@ public static class IndexProtocol
         w.Write(request.IncludeSystem);
     });
 
+    // without typos it stays a version-3 request, which every service since then answers
     public static byte[] EncodeSearch(SearchRequest request) => Encode(w =>
     {
-        w.Write(RequestVersion);
+        w.Write(request.Typos ? TyposVersion : RequestVersion);
         w.Write(KindSearch);
         w.Write(request.Query);
         w.Write(request.Scope ?? "");
         w.Write(request.Limit);
         w.Write(request.IncludeHidden);
         w.Write(request.IncludeProtected);
+        if (request.Typos) w.Write(true);
     });
 
     public static byte[] EncodeRecent(RecentRequest request) => Encode(w =>
@@ -200,7 +206,8 @@ public static class IndexProtocol
         var query = r.ReadString();
         var scope = r.ReadString();
         if (query.Length > MaxQueryLength || scope.Length > 32767) throw new InvalidDataException("Request too long.");
-        return new SearchRequest(query, scope.Length == 0 ? null : scope, r.ReadInt32(), r.ReadBoolean(), r.ReadBoolean());
+        return new SearchRequest(query, scope.Length == 0 ? null : scope, r.ReadInt32(), r.ReadBoolean(), r.ReadBoolean(),
+            version >= TyposVersion && r.ReadBoolean());
     }
 
     public static byte[] EncodeSearchResponse(SearchResponse response) => Encode(w =>

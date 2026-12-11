@@ -77,6 +77,7 @@ public partial class App : Application
         FolderSizeWatcher.Start();
         ThumbnailService.Start();
         FrequentFolders.Start();
+        OpenedFiles.Start();
         QuickAccessSync.Start();
         DispatcherUnhandledException += (_, args) =>
         {

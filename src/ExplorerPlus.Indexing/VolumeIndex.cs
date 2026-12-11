@@ -303,7 +303,16 @@ public sealed class VolumeIndex
     /// before that filter and the limit.
     /// </summary>
     public (List<IndexHit> Hits, int Total) Search(IndexQuery query, IndexSearchOptions options, int? scopeRecord, int limit,
-        Func<int, string, bool>? canList = null, CancellationToken ct = default)
+        Func<int, string, bool>? canList = null, CancellationToken ct = default) =>
+        Search(query, false, options, scopeRecord, limit, canList, ct);
+
+    // the typo pass: names one letter off in some word, none of those Search finds
+    public (List<IndexHit> Hits, int Total) SearchSimilar(IndexQuery query, IndexSearchOptions options, int? scopeRecord, int limit,
+        Func<int, string, bool>? canList = null, CancellationToken ct = default) =>
+        query.CanForgiveTypos ? Search(query, true, options, scopeRecord, limit, canList, ct) : ([], 0);
+
+    private (List<IndexHit> Hits, int Total) Search(IndexQuery query, bool similar, IndexSearchOptions options, int? scopeRecord, int limit,
+        Func<int, string, bool>? canList, CancellationToken ct)
     {
         if (query.IsEmpty) return ([], 0);
         _lock.EnterReadLock();
@@ -320,7 +329,7 @@ public sealed class VolumeIndex
                 (chunk, _, worker) =>
                 {
                     var end = Math.Min(_parent.Length, (chunk + 1) * ChunkSize);
-                    for (var r = chunk * ChunkSize; r < end; r++) Test(r, scope, query, options, state, worker);
+                    for (var r = chunk * ChunkSize; r < end; r++) Test(r, scope, query, similar, options, state, worker);
                     return worker;
                 },
                 worker => { lock (parts) parts.Add(worker.Keys); });
@@ -632,13 +641,14 @@ public sealed class VolumeIndex
         public readonly int[] Stack = new int[MaxDepth];
     }
 
-    private void Test(int r, int scope, IndexQuery query, IndexSearchOptions options, byte[] state, Worker worker)
+    private void Test(int r, int scope, IndexQuery query, bool similar, IndexSearchOptions options, byte[] state, Worker worker)
     {
         var parent = _parent[r];
         if (parent < 0 || r == scope) return;
         var attributes = _attributes[r];
         if (!Visible(attributes, options)) return;
-        if (!query.MatchesName(NameOf(r), out var rank)) return;
+        int rank;
+        if (!(similar ? query.MatchesNameWithTypos(NameOf(r), out rank) : query.MatchesName(NameOf(r), out rank))) return;
         if (Place(parent, state, options, worker.Stack) != InScope) return;
         if (query.HasPathTerms)
         {

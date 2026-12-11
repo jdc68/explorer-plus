@@ -446,6 +446,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (!location.IsFolder)
         {
             // A file path typed into the address bar opens the file, as in Explorer.
+            OpenedFiles.Note(location.FileSystemPath);
             await LaunchAsync(() => ShellLauncher.OpenAsync(location.Pidl, Hwnd));
             return;
         }
@@ -503,7 +504,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var location = await GetBrowseTargetAsync(item);
             if (location is not null) await NavigateAsync(location, target);
             else if (target == OpenTarget.Here || !item.IsFolder)
+            {
+                if (!item.IsFolder) OpenedFiles.Note(item.Entry.Path);
                 await LaunchAsync(() => ShellLauncher.OpenAsync(item.Entry, Hwnd));
+            }
         }
     }
 

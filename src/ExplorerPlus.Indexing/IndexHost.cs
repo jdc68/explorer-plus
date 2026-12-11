@@ -91,8 +91,23 @@ public sealed class IndexHost : IDisposable
         var query = IndexQuery.Parse(request.Query);
         if (query.IsEmpty) return new SearchResponse(SearchStatus.Ok, 0, [], false);
         var options = new IndexSearchOptions(request.IncludeHidden, request.IncludeProtected);
-        return Run(request.Scope, request.Limit, $"search: {request.Query}",
-            (index, scope, limit, canList) => index.Search(query, options, scope, limit, canList, ct));
+        return WithTypos(query, request.Typos, request.Limit, (similar, limit) => Run(request.Scope, limit,
+            $"{(similar ? "typo search" : "search")}: {request.Query}",
+            (index, scope, l, canList) => similar
+                ? index.SearchSimilar(query, options, scope, l, canList, ct)
+                : index.Search(query, options, scope, l, canList, ct)));
+    }
+
+    // the exact pass over every volume first; the typo pass only when that found too little, its hits after the exact ones
+    internal static SearchResponse WithTypos(IndexQuery query, bool typos, int limit, Func<bool, int, SearchResponse> run)
+    {
+        var exact = run(false, limit);
+        if (!typos || !query.CanForgiveTypos || exact.Status != SearchStatus.Ok || exact.Total >= IndexQuery.TypoThreshold ||
+            exact.Hits.Count >= limit)
+            return exact;
+        var similar = run(true, limit - exact.Hits.Count);
+        if (similar.Status != SearchStatus.Ok) return exact;
+        return new SearchResponse(SearchStatus.Ok, exact.Total + similar.Total, [.. exact.Hits, .. similar.Hits], exact.Scanning || similar.Scanning);
     }
 
     /// <summary>What changed since the request's time, newest first. Call it impersonating the client, like <see cref="Search"/>.</summary>

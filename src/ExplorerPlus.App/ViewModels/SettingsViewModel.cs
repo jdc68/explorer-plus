@@ -230,7 +230,8 @@ public sealed class SettingsViewModel : ObservableObject
     public void ClearFrequentFolders()
     {
         FrequentFolders.Clear();
-        FrequentMessage = "Folder history cleared.";
+        OpenedFiles.Clear();
+        FrequentMessage = "Folder and file history cleared.";
     }
 
     // ---------- Context menu ----------

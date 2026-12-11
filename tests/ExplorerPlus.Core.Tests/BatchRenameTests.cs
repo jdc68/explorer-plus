@@ -1,6 +1,6 @@
 using System.Globalization;
-using ExplorerPlus.Core.Navigation;
 using ExplorerPlus.Core.Shell;
+using ExplorerPlus.Indexing;
 
 namespace ExplorerPlus.Core.Tests;
 

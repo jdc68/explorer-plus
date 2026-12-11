@@ -329,6 +329,189 @@ public class IndexTests
         Assert.True(new StatusResponse("0.1.44", []).HasCleanup);
     }
 
+    private static VolumeIndex Flat(params string[] names)
+    {
+        var index = new VolumeIndex(@"C:\", RootRef, 1);
+        index.EnterWrite();
+        index.Upsert(Ref(20), RootRef, "Docs", Dir);
+        for (var i = 0; i < names.Length; i++) index.Upsert(Ref(21 + i), Ref(20), names[i], Normal);
+        index.ExitWrite();
+        return index;
+    }
+
+    private static List<string> Similar(VolumeIndex index, string query) =>
+        index.SearchSimilar(IndexQuery.Parse(query), new IndexSearchOptions(), null, 100).Hits.Select(h => Path.GetFileName(h.Path)).ToList();
+
+    // what IndexHost.Search does over every volume, here over one
+    private static (List<string> Names, bool TypoPassRan) SearchWithTypos(VolumeIndex index, string text, bool typos = true)
+    {
+        var query = IndexQuery.Parse(text);
+        var ran = false;
+        var response = IndexHost.WithTypos(query, typos, 100, (similar, limit) =>
+        {
+            ran |= similar;
+            var (hits, total) = similar
+                ? index.SearchSimilar(query, new IndexSearchOptions(), null, limit)
+                : index.Search(query, new IndexSearchOptions(), null, limit);
+            return new SearchResponse(SearchStatus.Ok, total, hits.Select(h => new SearchHit(h.Path, h.Attributes)).ToList(), false);
+        });
+        return (response.Hits.Select(h => Path.GetFileName(h.Path)).ToList(), ran);
+    }
+
+    [Theory]
+    [InlineData("report", "report", true)]
+    [InlineData("report", "REPORT", true)]
+    [InlineData("report", "rexort", true)]
+    [InlineData("report", "repot", true)]
+    [InlineData("report", "repoort", true)]
+    [InlineData("report", "reprot", true)]
+    [InlineData("report", "erport", true)]
+    [InlineData("report", "rpeotr", false)]
+    [InlineData("report", "rport.", false)]
+    [InlineData("report", "rep", false)]
+    public void One_edit_apart(string a, string b, bool expected)
+    {
+        Assert.Equal(expected, FuzzyMatch.WithinOneEdit(a, b));
+        Assert.Equal(expected, FuzzyMatch.WithinOneEdit(b, a));
+    }
+
+    [Theory]
+    [InlineData("notepad", "notepad.exe", true)]
+    [InlineData("notepid", "notepad.exe", true)]
+    [InlineData("xotepad", "notepad.exe", true)]
+    [InlineData("notpad", "notepad.exe", true)]
+    [InlineData("noteppad", "notepad.exe", true)]
+    [InlineData("anotepad", "notepad.exe", true)]
+    [InlineData("notepadz", "my notepad", true)]
+    [InlineData("ntoepad", "notepad.exe", true)]
+    [InlineData("NOTEPDA", "my notepad.exe", true)]
+    [InlineData("ntoepda", "notepad.exe", false)]
+    [InlineData("notepad", "note.exe", false)]
+    [InlineData("Ärger", "ärgre.txt", true)]
+    [InlineData("resumé", "Resume.docx", true)]
+    [InlineData("résumé", "Resume.docx", false)]
+    public void A_word_is_near_a_name_one_letter_off(string word, string name, bool expected) =>
+        Assert.Equal(expected, FuzzyMatch.Typos(word)!.IsNear(name));
+
+    [Fact]
+    public void Typo_pass_finds_a_wrong_missing_extra_or_swapped_letter()
+    {
+        var index = Flat("notepad.exe", "Budget 2026.xlsx", "holiday photos", "readme.md");
+        foreach (var typo in new[] { "notepid", "notpad", "noteppad", "ntoepad" })
+        {
+            Assert.Empty(Find(index, typo));
+            Assert.Equal(["notepad.exe"], Similar(index, typo));
+        }
+        Assert.Equal(["Budget 2026.xlsx"], Similar(index, "budgte 2026"));
+        Assert.Empty(Similar(index, "ntoepda"));
+        // what the exact pass finds is never a typo hit
+        Assert.Empty(Similar(index, "notepad"));
+    }
+
+    [Fact]
+    public void Exact_hits_rank_above_typo_hits()
+    {
+        var index = Flat("annual reprt.docx", "repport.txt", "my report notes.txt", "reprot.pdf", "report.txt");
+        var (names, ran) = SearchWithTypos(index, "report");
+        Assert.True(ran);
+        // exact: whole name, then other; typo: near the whole name (shorter first), then other
+        Assert.Equal(["report.txt", "my report notes.txt", "reprot.pdf", "repport.txt", "annual reprt.docx"], names);
+        var keys = index.SearchSimilar(IndexQuery.Parse("report"), new IndexSearchOptions(), null, 10).Hits.Select(h => h.Key >> 56).ToList();
+        Assert.Equal([3L, 3L, 5L], keys);
+        Assert.True(index.Search(IndexQuery.Parse("report"), new IndexSearchOptions(), null, 10).Hits.All(h => h.Key >> 56 <= 2));
+    }
+
+    [Fact]
+    public void Typo_pass_runs_only_when_the_exact_one_finds_fewer_than_five()
+    {
+        var five = Flat("report 1.txt", "report 2.txt", "report 3.txt", "report 4.txt", "report 5.txt", "reprot.txt");
+        var (names, ran) = SearchWithTypos(five, "report");
+        Assert.False(ran);
+        Assert.Equal(5, names.Count);
+        Assert.DoesNotContain("reprot.txt", names);
+
+        var four = Flat("report 1.txt", "report 2.txt", "report 3.txt", "report 4.txt", "reprot.txt");
+        (names, ran) = SearchWithTypos(four, "report");
+        Assert.True(ran);
+        Assert.Equal("reprot.txt", names[^1]);
+
+        // an older app, or a request without the flag, gets the exact hits only
+        (names, ran) = SearchWithTypos(four, "report", typos: false);
+        Assert.False(ran);
+        Assert.Equal(4, names.Count);
+    }
+
+    [Fact]
+    public void Words_under_four_letters_are_not_fuzzed()
+    {
+        Assert.Null(FuzzyMatch.Typos("abc"));
+        Assert.NotNull(FuzzyMatch.Typos("abcd"));
+        var index = Flat("cat.txt", "cut.txt", "act.txt", "cats.txt");
+        Assert.False(IndexQuery.Parse("cta").CanForgiveTypos);
+        var (names, ran) = SearchWithTypos(index, "cta");
+        Assert.Empty(names);
+        Assert.False(ran);
+        Assert.Empty(Similar(index, "cta"));
+        Assert.Equal(["cats.txt"], Similar(index, "ctas"));
+    }
+
+    [Fact]
+    public void Wildcards_path_words_and_exclusions_stay_exact()
+    {
+        var index = Sample();
+        Assert.False(IndexQuery.Parse("*.pfd").CanForgiveTypos);
+        Assert.False(IndexQuery.Parse("rep?rt.pfd").CanForgiveTypos);
+        Assert.False(IndexQuery.Parse(@"projects\srx").CanForgiveTypos);
+        Assert.Empty(Similar(index, "*.pfd"));
+        Assert.Empty(Similar(index, @"report projects\srx"));
+        // a name word next to a path word may be off by one, the path word may not
+        Assert.Equal(["report.cs"], Similar(index, @"reprot projects\src"));
+        // an exclusion drops only what it matches exactly
+        Assert.Equal(["report.cs"], Similar(index, "reprot !pdf !docx"));
+    }
+
+    [Fact]
+    public void Typo_pass_finds_a_name_among_many()
+    {
+        var rng = new Random(7);
+        var names = Enumerable.Range(0, 100_000).Select(_ => new string(Enumerable.Range(0, rng.Next(4, 12)).Select(_ => (char)('a' + rng.Next(26))).ToArray()) + ".txt").ToList();
+        names[54_321] = "Quarterly figures.xlsx";
+        var (found, ran) = SearchWithTypos(Flat([.. names]), "quartelry figures");
+        Assert.True(ran);
+        Assert.Equal("Quarterly figures.xlsx", found[0]);
+    }
+
+    [Fact]
+    public void Typo_flag_round_trips_and_older_requests_still_parse()
+    {
+        var typos = new SearchRequest("reprot", @"C:\Users", 1000, true, false, Typos: true);
+        var sent = IndexProtocol.EncodeSearch(typos);
+        Assert.Equal(6, BitConverter.ToInt32(sent));
+        Assert.Equal(typos, IndexProtocol.DecodeRequest(sent));
+
+        // without the flag it stays the version-3 request an older service answers
+        var plain = typos with { Typos = false };
+        Assert.Equal(3, BitConverter.ToInt32(IndexProtocol.EncodeSearch(plain)));
+        Assert.Equal(plain, IndexProtocol.DecodeRequest(IndexProtocol.EncodeSearch(plain)));
+
+        // a search as apps before protocol 6 wrote it
+        using var ms = new MemoryStream();
+        using (var w = new BinaryWriter(ms, global::System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write(3);
+            w.Write((byte)1);
+            w.Write("report");
+            w.Write("");
+            w.Write(500);
+            w.Write(false);
+            w.Write(true);
+        }
+        Assert.Equal(new SearchRequest("report", null, 500, false, true), IndexProtocol.DecodeRequest(ms.ToArray()));
+
+        Assert.False(new StatusResponse("0.1.59", [], Protocol: 5).HasTypos);
+        Assert.True(new StatusResponse("0.1.60", []).HasTypos);
+    }
+
     // sizes: report.pdf 100, Report draft.docx 50, cache.pdf (AppData) 7, notepad.exe (Windows) 1000, $R1.pdf 3, report.cs 20
     private static VolumeIndex WithSizes(Action<long[], long[]>? times = null)
     {
