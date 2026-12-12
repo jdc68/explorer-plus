@@ -35,6 +35,7 @@ public partial class MainWindow : Window
 
     public MainWindow(IReadOnlyList<string> targets, string? select)
     {
+        Services.Background.Efficiency.Leave();
         InitializeComponent();
         Activated += (_, _) => ShelfWindow.LastMain = this;
         InitPanes();

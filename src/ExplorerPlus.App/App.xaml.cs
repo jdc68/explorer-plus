@@ -101,9 +101,17 @@ public partial class App : Application
             foreach (var w in MainWindows) w.ViewModel?.ShowNotice("Something went wrong: " + args.Exception.Message);
         };
 
-        _instance.Listen(args => Dispatcher.BeginInvoke(() => HandleCommandLine(args, fromOtherInstance: true)));
+        _instance.Listen(args =>
+        {
+            Background.Efficiency.Leave(); // here, not on a UI thread that EcoQoS slows down
+            Dispatcher.BeginInvoke(() => HandleCommandLine(args, fromOtherInstance: true));
+        });
         Background.Listen(ExitAll, HoldSession, OnEndSession);
-        BusyOperations.Shared.Changed += () => Current.Dispatcher.BeginInvoke(OnBusyChanged);
+        BusyOperations.Shared.Changed += () =>
+        {
+            Background.Efficiency.BusyChanged();
+            Current.Dispatcher.BeginInvoke(OnBusyChanged);
+        };
         CutItems.Start();
         HandleCommandLine(e.Args, fromOtherInstance: false);
         JumpLists.Schedule();
@@ -238,7 +246,13 @@ public partial class App : Application
     {
         FolderSizeWatcher.SetActive(false);
         ShellContextMenu.ReleaseKept(); // lets the menus' own processes exit, so updates to those apps aren't held up
-        Current.Dispatcher.BeginInvoke(Background.Trim, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Current.Dispatcher.BeginInvoke(() =>
+        {
+            Background.Trim();
+            // a disk usage or shelf window left open still wants full speed
+            if (!Current.Windows.Cast<Window>().Any(w => w.IsVisible && w is not CopyProgressWindow and not QuitWaitWindow))
+                Background.Efficiency.Enter();
+        }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     private static string _accentApplied = AccentColors.Default;
@@ -280,6 +294,7 @@ public partial class App : Application
 
     private static void HandleCommandLine(string[] args, bool fromOtherInstance)
     {
+        Background.Efficiency.Leave();
         if (Program.IsOnly(args, Program.QuitArg))
         {
             ExitAll(stopFirst: true);

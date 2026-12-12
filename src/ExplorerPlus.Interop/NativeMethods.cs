@@ -133,6 +133,20 @@ public struct SHQUERYRBINFO
     public long i64NumItems;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public struct PROCESS_POWER_THROTTLING_STATE
+{
+    public uint Version;
+    public uint ControlMask;
+    public uint StateMask;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct MEMORY_PRIORITY_INFORMATION
+{
+    public uint MemoryPriority;
+}
+
 public static class Kernel32
 {
     public const int FindExInfoBasic = 1;
@@ -180,6 +194,48 @@ public static class Kernel32
     [DllImport("kernel32.dll", EntryPoint = "K32EmptyWorkingSet")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool EmptyWorkingSet(IntPtr hProcess);
+
+    public static readonly IntPtr CurrentProcess = new(-1);
+
+    // PROCESS_INFORMATION_CLASS
+    public const int ProcessMemoryPriority = 0;
+    public const int ProcessPowerThrottling = 4;
+
+    public const uint PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1;
+    public const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
+    public const uint MEMORY_PRIORITY_VERY_LOW = 1;
+    public const uint MEMORY_PRIORITY_NORMAL = 5;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetProcessInformation(IntPtr hProcess, int processInformationClass, ref PROCESS_POWER_THROTTLING_STATE info, int size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetProcessInformation(IntPtr hProcess, int processInformationClass, ref MEMORY_PRIORITY_INFORMATION info, int size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetProcessInformation(IntPtr hProcess, int processInformationClass, ref PROCESS_POWER_THROTTLING_STATE info, int size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetProcessInformation(IntPtr hProcess, int processInformationClass, ref MEMORY_PRIORITY_INFORMATION info, int size);
+
+    // EcoQoS and a very low memory priority while on; off opts out of EcoQoS rather than leaving it to the system
+    public static bool SetEfficiency(IntPtr process, bool on)
+    {
+        var power = new PROCESS_POWER_THROTTLING_STATE
+        {
+            Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+            StateMask = on ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0,
+        };
+        var memory = new MEMORY_PRIORITY_INFORMATION { MemoryPriority = on ? MEMORY_PRIORITY_VERY_LOW : MEMORY_PRIORITY_NORMAL };
+        var powerSet = SetProcessInformation(process, ProcessPowerThrottling, ref power, Marshal.SizeOf<PROCESS_POWER_THROTTLING_STATE>());
+        var memorySet = SetProcessInformation(process, ProcessMemoryPriority, ref memory, Marshal.SizeOf<MEMORY_PRIORITY_INFORMATION>());
+        return powerSet && memorySet;
+    }
 
     public const uint COPY_FILE_FAIL_IF_EXISTS = 0x1;
     public const int COPYFILE2_CALLBACK_CHUNK_FINISHED = 2;

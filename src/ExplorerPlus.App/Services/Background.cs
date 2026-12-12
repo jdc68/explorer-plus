@@ -62,6 +62,10 @@ public static class Background
         Blocked.Clear();
     }
 
+    // EcoQoS and a very low memory priority while no window is open and no file operation runs
+    public static EfficiencyMode Efficiency { get; } =
+        new(() => BusyOperations.Shared.Count > 0, on => Kernel32.SetEfficiency(Kernel32.CurrentProcess, on));
+
     /// <summary>Gives memory back after the last window closes; caches that make the next window fast are kept.</summary>
     public static void Trim()
     {
