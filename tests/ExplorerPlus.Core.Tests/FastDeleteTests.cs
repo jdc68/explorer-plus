@@ -47,8 +47,10 @@ public class FastDeleteTests(ITestOutputHelper output) : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    [Fact]
-    public void A_deep_tree_with_read_only_files_and_folders_is_removed()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_deep_tree_with_read_only_files_and_folders_is_removed(bool ssd)
     {
         var tree = Folder("node_modules");
         for (var a = 0; a < 8; a++)
@@ -66,7 +68,7 @@ public class FastDeleteTests(ITestOutputHelper output) : IDisposable
         File.SetAttributes(loose, FileAttributes.ReadOnly);
 
         var log = new FileOpLog();
-        var result = FastDelete.Run([tree, loose], log);
+        var result = FastDelete.Run([tree, loose], log, isSsd: _ => ssd);
 
         Assert.Equal([0, 1], result.Deleted);
         Assert.Empty(result.ForShell);
@@ -76,8 +78,10 @@ public class FastDeleteTests(ITestOutputHelper output) : IDisposable
         Assert.Empty(log.Failures);
     }
 
-    [Fact]
-    public void Links_inside_the_tree_are_removed_and_what_they_point_to_survives()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Links_inside_the_tree_are_removed_and_what_they_point_to_survives(bool ssd)
     {
         var keep = File1(_outside, "keep.txt");
         var keepInner = File1(Directory.CreateDirectory(Path.Combine(_outside, "inner")).FullName, "deep.txt");
@@ -89,7 +93,7 @@ public class FastDeleteTests(ITestOutputHelper output) : IDisposable
         var dirLink = TrySymlink(() => Directory.CreateSymbolicLink(Path.Combine(tree, "dir-link"), _outside));
         var fileLink = TrySymlink(() => File.CreateSymbolicLink(Path.Combine(tree, "file-link.txt"), keep));
 
-        var result = FastDelete.Run([tree, topJunction], new FileOpLog());
+        var result = FastDelete.Run([tree, topJunction], new FileOpLog(), isSsd: _ => ssd);
 
         Assert.Equal([0, 1], result.Deleted);
         Assert.False(Directory.Exists(tree));
@@ -101,8 +105,10 @@ public class FastDeleteTests(ITestOutputHelper output) : IDisposable
         output.WriteLine($"directory symlink tested: {dirLink}, file symlink tested: {fileLink}");
     }
 
-    [Fact]
-    public void A_locked_file_is_reported_for_the_in_use_flow_and_the_rest_goes()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_locked_file_is_reported_for_the_in_use_flow_and_the_rest_goes(bool ssd)
     {
         var tree = Folder("busy");
         var locked = File1(tree, "open.txt");
@@ -114,7 +120,7 @@ public class FastDeleteTests(ITestOutputHelper output) : IDisposable
         IReadOnlyList<FileHolder> holders;
         using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            result = FastDelete.Run([tree, other], log);
+            result = FastDelete.Run([tree, other], log, isSsd: _ => ssd);
             holders = FileLocks.FindHolders(FileLocks.PathsToCheck(log.Failures));
         }
 
@@ -130,7 +136,7 @@ public class FastDeleteTests(ITestOutputHelper output) : IDisposable
         Assert.Contains(holders, h => h.ProcessId == Environment.ProcessId);
 
         // Try again, once the file is closed
-        Assert.Equal([0], FastDelete.Run([tree], new FileOpLog()).Deleted);
+        Assert.Equal([0], FastDelete.Run([tree], new FileOpLog(), isSsd: _ => ssd).Deleted);
         Assert.False(Directory.Exists(tree));
     }
 
@@ -233,6 +239,53 @@ public class FastDeleteTests(ITestOutputHelper output) : IDisposable
             Assert.Equal(1.0, progress[^1]);
             Assert.True(progress[0] < 1.0);
         }
+    }
+
+    [Fact]
+    public void The_pace_follows_the_drives_and_a_hard_disk_or_an_unknown_one_wins()
+    {
+        Assert.True(FastDelete.Ssd.Threads > 1);
+        Assert.False(FastDelete.Ssd.InTurn);
+        Assert.True(FastDelete.Disk.InTurn);
+
+        Assert.Equal(FastDelete.Ssd, FastDelete.PaceOf([@"C:\"], _ => true));
+        Assert.Equal(FastDelete.Disk, FastDelete.PaceOf([@"E:\"], _ => false));
+        Assert.Equal(FastDelete.Disk, FastDelete.PaceOf([@"F:\"], _ => null));
+        Assert.Equal(FastDelete.Disk, FastDelete.PaceOf([null], _ => true));
+        Assert.Equal(FastDelete.Disk, FastDelete.PaceOf([@"C:\", @"E:\"], v => v == @"C:\"));
+        Assert.Equal(FastDelete.Disk, FastDelete.PaceOf([@"C:\", @"F:\"], v => v == @"C:\" ? true : null));
+
+        var asked = new List<string>();
+        Assert.Equal(FastDelete.Ssd, FastDelete.PaceOf([@"C:\", @"c:\", @"D:\", @"C:\"], v => { asked.Add(v); return true; }));
+        Assert.Equal([@"C:\", @"D:\"], asked);
+    }
+
+    [Fact]
+    public void A_delete_asks_each_drive_once()
+    {
+        var files = Enumerable.Range(0, 3).Select(i => File1(_root, $"f{i}.txt")).Append(Folder("sub")).ToList();
+        var asked = new List<string>();
+
+        var result = FastDelete.Run(files, new FileOpLog(), isSsd: v => { asked.Add(v); return false; });
+
+        Assert.Equal([0, 1, 2, 3], result.Deleted);
+        Assert.Equal([Path.GetPathRoot(_root)!], asked, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DeleteTree_removes_a_tree_at_either_pace(bool ssd)
+    {
+        var tree = Folder("bin-item");
+        File.SetAttributes(File1(Folder("bin-item", "a", "b"), "ro.txt"), FileAttributes.ReadOnly);
+        for (var f = 0; f < 600; f++) File1(tree, $"many{f}.txt", 1);
+        var keep = File1(_outside, "keep.txt");
+        Junction(Path.Combine(tree, "a", "junction"), _outside);
+
+        Assert.True(FastDelete.DeleteTree(tree, _ => ssd));
+        Assert.False(Directory.Exists(tree));
+        Assert.True(File.Exists(keep));
     }
 
     [Fact]
