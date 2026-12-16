@@ -6,6 +6,7 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 - **Now:** nothing is being built. The next step is I58; the order is below.
 - **Next, in the order chosen with the user (11 Dec 2026; specs at the top of section 6):** I58 holding a drag over a place opens it, I59 verify after copy, I60 taking over File Explorer windows, I61 folder tree inside Details, I62 search inside files (the user decides first whether it's wanted), I63 safe eject with the name of the program that holds the drive, I64 open the folder in Claude Code.
+- **UI block (16 Dec 2026, approved, not built, order not chosen):** I66 toggles in the accent, I67 one drop-target highlight, I68 matched letters in filter results, I69 command palette selected row, I70 overall copy progress bar, I71 accent line on the active tab, I72 small accent fixes (section 6, "UI").
 - **Backlog, far off:** I41 and I48 (tabs) and I47 (the text viewer), from the comparison with another file manager (section 6).
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
@@ -13,7 +14,7 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
-- A new step takes the next free number (I66 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
+- A new step takes the next free number (I73 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
 - A step's "Decide with the user" lines are settled before it is built.
 - When a step is done, its spec and write-up (what was built, findings, how it was checked) move to HISTORY.md. Its "not tried by hand" items go to "Open checks" and anything left for later to "Loose ends". Section 7 is updated when files are added, section 8 when something is measured, and section 5 when the user makes a decision that must hold.
 
@@ -208,6 +209,40 @@ Looked at and not chosen by the user (11 Dec 2026): duplicating a file inside it
 - Files: `Core/Shell/ShellLauncher.cs`, `MainViewModel.cs`, `MainWindow.xaml` and `.xaml.cs`, `MainWindow.Commands.cs`, `TabViewModel.cs`, tests for finding the program, the command line quoting and the PATH read.
 - Risks: quoting (`wt` splits on `;`; a path ending in a backslash needs the `\.` trick already used; spaces, `&` and Cyrillic in folder names); Windows Terminal's default profile may be a WSL one where `claude` isn't on PATH, hence the explicit shell and full path; Claude Code's first run asks to trust the folder (its own prompt); nothing about the folder or the user is sent anywhere.
 - Check by hand: with and without Windows Terminal, claude removed from PATH (the button goes) and installed again without signing out, a folder with spaces, `&` and Cyrillic, a long path, a drive root, a network folder, the Recycle Bin and Home (disabled), search results, the dual pane (the active pane's folder).
+
+### UI: where the accent colour shows (16 Dec 2026; I66 to I72)
+
+Seven small steps from a review of the UI at GitHub main aab2211, all approved by the user on 16 Dec 2026. The order of the steps and their place among I58 to I64 are not chosen yet. No code is written for any of them. Each step touches only the places it names; the accent is a signal (a state, a target, a match), never decoration. File names are as of that review and are to be checked when a step starts. A step that changes colours checks both themes and a custom accent.
+
+**Don't do (the user agreed to leave these out):** accent on hover (rows, icons, tabs, sidebar), except drag targets; an accent keyboard focus rectangle; accent on command-bar icons, group headers, breadcrumbs, scrollbars and sidebar section headers; changing the gold star or the red near-full disk bar; colour on pinned tabs. When a step is built, check that the Fluent `TreeViewItem` and `ListBoxItem` styles (`SystemAccentColorLight2`) and the app's own styles (`AccentFillColorDefaultBrush`) use the same shade.
+
+**I66: toggles show their state in the accent (about 1 hour).**
+- Do: Dual pane, Details / Large icons and Flat view, in the status bar and the command bar, show ON with the icon in `AccentTextFillColorPrimaryBrush` on the neutral background (no fill). The trigger goes into the `StatusToggle` style in `App.xaml`.
+- Check by hand: both themes, a custom accent, disabled and hovered toggles.
+
+**I67: one drop-target highlight everywhere (about half a day).**
+- Do: sidebar items and tabs get the same 1 px accent border and `SubtleFillColorTertiary` fill as list rows and the breadcrumb have while a drag is over them. With I58 (a hold opens the folder) the border can fill while the user waits; that animation belongs to I58.
+- Check by hand: a drag over a sidebar row, a tab, a folder row, a breadcrumb segment; the highlight goes when the drag leaves or ends.
+
+**I68: matched letters in filter and search results (1 to 2 days).**
+- Do: in file names the letters that match the filter or search are drawn in `AccentTextFillColorPrimaryBrush` and SemiBold, with no background. The name cell needs `Inlines` instead of one `TextBlock`.
+- Risks: virtualization (rows are rebuilt on every filter keystroke and folder load, so the inlines must be built only for realized rows); speed on a big folder (measure with `installer/perf.ps1`, filter timings); the fuzzy search of I46 must return the match positions (check what it returns now); UI Automation text must stay the plain name.
+
+**I69: command palette selected row (about 1 hour).**
+- Do: in the command palette (Ctrl+K) the selected row loses its 60% accent fill and gets `SubtleFillColorSecondary` with a 3 px pill on the left, like Details and the sidebar. It needs its own item style in `PaletteList`.
+
+**I70: overall progress of copies (half a day to one day).**
+- Do: a thin 2 px accent bar under the Transfers status-bar button while transfers run, showing the overall progress. Paused uses `SystemFillColorCaution`, an error `SystemFillColorCritical`. The bar comes from `TransferQueue`.
+- Check by hand: one big copy, a queue of several, pause, an error, cancel (the bar goes).
+
+**I71: accent line on the active tab (about 1 hour).**
+- Do: a 2 px line at the top of the active tab (or a 16x3 pill at the bottom), grey while the window is inactive.
+- Risks: Windows Explorer and Windows Terminal don't do it; it may clash with the active-pane line in dual pane (I72 touches the same line). Decide with the user after seeing it.
+
+**I72: small accent fixes (about one day in all).**
+- Sort arrow in the accent (low value, do last).
+- The active-pane line in dual pane turns grey when the window loses focus (about 30 minutes).
+- A custom `#RRGGBB` accent: `AccentColors.Shades` clamps the shades used for text to at least 4.5:1 contrast on the background, so text-accent stays readable on light and dark (about half a day; a test on the contrast of every shade for a set of accents).
 
 ### Ideas from a comparison (11 Dec 2026; done)
 
