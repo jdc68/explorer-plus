@@ -18,6 +18,7 @@ public static class IconCache
     public static ImageSource? Get(int index, int size)
     {
         if (index < 0) return null;
+        if (FolderIcon.Replaces(index)) return FolderIcon.Get(size);
         var list = size switch { <= 16 => SHIL.SMALL, <= 32 => SHIL.LARGE, <= 48 => SHIL.EXTRALARGE, _ => SHIL.JUMBO };
         if (Cache.TryGetValue((index, list), out var cached)) return cached;
 

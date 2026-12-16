@@ -115,6 +115,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <StackPanel>
                         <TextBlock x:Name="AccentLabel" Text="Accent colour" Style="{StaticResource Label}" />
@@ -135,6 +136,8 @@
                     <TextBlock x:Name="AccentHexLabel" Grid.Row="1" Text="Other colour (#RRGGBB)" Style="{StaticResource Label}" Margin="0,8,0,0" />
                     <TextBox Grid.Row="1" Grid.Column="1" Margin="0,8,0,0" Text="{Binding AccentText, UpdateSourceTrigger=LostFocus}"
                              AutomationProperties.LabeledBy="{Binding ElementName=AccentHexLabel}" />
+                    <CheckBox Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0" IsChecked="{Binding AccentFolderIcons}"
+                              Content="Folders in the accent colour (off: Windows' folder icons)" />
                 </Grid>
             </Border>
 

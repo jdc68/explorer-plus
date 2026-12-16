@@ -128,6 +128,9 @@ public sealed class AppSettings
     /// <summary>"System" (Windows' accent) or a colour as #RRGGBB.</summary>
     public string Accent { get => _accent; set => _accent = AccentColors.Normalize(value); }
 
+    /// <summary>Plain folders drawn like the app icon in the accent colour, instead of Windows' yellow ones.</summary>
+    public bool AccentFolderIcons { get; set; } = true;
+
     /// <summary>Starred files and folders (Ctrl+D), in the order they were starred. Local only.</summary>
     public List<string> Starred { get; set; } = [];
 

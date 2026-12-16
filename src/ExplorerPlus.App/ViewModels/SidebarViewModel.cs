@@ -23,6 +23,12 @@ public abstract class SidebarItem : ObservableObject
 
     public ImageSource? Icon => IconCache.Get(_iconIndex);
 
+    public void RefreshIcon()
+    {
+        OnPropertyChanged(nameof(Icon));
+        foreach (var child in Children) child.RefreshIcon();
+    }
+
     protected void SetIcon(int index)
     {
         _iconIndex = index;

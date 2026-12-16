@@ -77,8 +77,11 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) => TransferQueue.Changed -= UpdateTransfers;
         Closing += OnClosing;
+        FolderIcon.Changed += RefreshFolderIcons;
+        Activated += (_, _) => FolderIcon.Check();
         Closed += (_, _) =>
         {
+            FolderIcon.Changed -= RefreshFolderIcons;
             ViewModel.Dispose();
             if (!_prewarm) App.OnWindowClosed(this);
         };
@@ -296,6 +299,16 @@ public partial class MainWindow : Window
     }
 
     // ================= Tabs =================
+
+    private void RefreshFolderIcons()
+    {
+        foreach (var tab in ViewModel.Tabs)
+        {
+            tab.RefreshIcons();
+            tab.Partner?.RefreshIcons();
+        }
+        foreach (var root in ViewModel.Sidebar.Roots) root.RefreshIcon();
+    }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

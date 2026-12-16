@@ -326,6 +326,12 @@ public sealed class ItemViewModel : ObservableObject
             var size = _imageSize;
             if (size <= 0) return Icon;
             var pixels = UiScale.Pixels(size);
+            // the shell's folder thumbnail would cover the drawn folder
+            if (DrawnFolder)
+            {
+                if (_entry.NeedsRealIcon && !_realIconRequested) RequestRealIcon();
+                return IconCache.Get(_iconIndex, pixels);
+            }
             if (_thumb is not null && _thumbFor == pixels) return _thumb;
             var key = ThumbnailService.KeyOf(_entry.Path, _entry.Pidl);
             if (ThumbnailService.TryGet(key, pixels) is { } cached)
@@ -339,7 +345,7 @@ public sealed class ItemViewModel : ObservableObject
                 _thumbRequested = true;
                 ThumbnailService.Request(_entry.Path, _entry.Path is null ? _entry.Pidl : null, pixels, image =>
                 {
-                    if (image is null || size != _imageSize) return;
+                    if (image is null || size != _imageSize || DrawnFolder) return;
                     _thumb = image;
                     _thumbFor = pixels;
                     OnPropertyChanged(nameof(LargeImage));
@@ -348,6 +354,17 @@ public sealed class ItemViewModel : ObservableObject
             if (_entry.NeedsRealIcon && !_realIconRequested) RequestRealIcon();
             return IconCache.Get(_iconIndex, pixels);
         }
+    }
+
+    private bool DrawnFolder => _entry.IsFolder && FolderIcon.Replaces(_iconIndex);
+
+    public void RefreshIcon()
+    {
+        if (_iconIndex != ShellInfoCache.CachedFolderIconIndex) return;
+        _thumb = null;
+        _thumbRequested = false;
+        OnPropertyChanged(nameof(Icon));
+        OnPropertyChanged(nameof(LargeImage));
     }
 
     public void RefreshImage()

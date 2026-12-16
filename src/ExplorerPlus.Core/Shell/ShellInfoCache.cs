@@ -22,6 +22,9 @@ public static class ShellInfoCache
         return ByExtension.GetOrAdd(key, static (k, folder) => Lookup(k, folder), isFolder);
     }
 
+    // without a lookup, so it is safe on the UI thread; -1 until a folder was listed or the cache was warmed
+    public static int CachedFolderIconIndex => ByExtension.TryGetValue("<folder>", out var info) ? info.IconIndex : -1;
+
     private static (string, int) Lookup(string key, bool isFolder)
     {
         var info = new SHFILEINFO();

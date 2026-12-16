@@ -86,6 +86,7 @@ public partial class App : Application
         _ = ShellNewTemplates.GetAsync(); // read the New ▸ list in the background so the menu opens instantly
         FolderSizeWatcher.Start();
         ThumbnailService.Start();
+        FolderIcon.Start();
         FrequentFolders.Start();
         OpenedFiles.Start();
         QuickAccessSync.Start();
@@ -272,6 +273,7 @@ public partial class App : Application
         _accentApplied = accent;
         Current.ThemeMode = mode;
         UiScale.Publish();
+        FolderIcon.Check();
         UseTextFontInPopups();
         // menus open at once, as the native item menu does
         Current.Resources[SystemParameters.MenuPopupAnimationKey] = System.Windows.Controls.Primitives.PopupAnimation.None;

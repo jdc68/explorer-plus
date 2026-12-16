@@ -173,7 +173,8 @@ public sealed class PaneViewModel : ObservableObject
             Image = IconCache.Get(item.IconIndex, 256);
             var path = item.Entry.Path;
             var pidl = item.Entry.Pidl ?? (path is null ? await item.Entry.GetPidlAsync() : null);
-            ThumbnailService.Request(path, pidl, 256, img => { if (version == _version && img is not null) Image = img; }, () => { });
+            if (!FolderIcon.Replaces(item.IconIndex))
+                ThumbnailService.Request(path, pidl, 256, img => { if (version == _version && img is not null) Image = img; }, () => { });
 
             var details = await StaWorkerPool.Properties.Run(() => PropertyReader.PreviewDetails(path, pidl));
             if (version != _version) return;
@@ -244,7 +245,7 @@ public sealed class PaneViewModel : ObservableObject
             PreviewImage = IconCache.Get(item.IconIndex, 256);
             Kind = PreviewKind.Image;
             var pidl = item.Entry.Pidl ?? (path is null ? await item.Entry.GetPidlAsync() : null);
-            if (version != _version) return;
+            if (version != _version || FolderIcon.Replaces(item.IconIndex)) return;
             ThumbnailService.Request(path, path is null ? pidl : null, 512, img =>
             {
                 if (version == _version && img is not null) PreviewImage = img;

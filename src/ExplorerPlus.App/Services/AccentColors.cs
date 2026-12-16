@@ -65,7 +65,7 @@ public static class AccentColors
         foreach (var (key, shade) in Shades(color)) resources[key] = shade;
     }
 
-    private static void ToHsv(Color c, out double h, out double s, out double v)
+    internal static void ToHsv(Color c, out double h, out double s, out double v)
     {
         double r = c.R / 255.0, g = c.G / 255.0, b = c.B / 255.0;
         var max = Math.Max(r, Math.Max(g, b));
@@ -78,7 +78,7 @@ public static class AccentColors
         v = max;
     }
 
-    private static Color FromHsv(double h, double s, double v)
+    internal static Color FromHsv(double h, double s, double v)
     {
         var c = v * s;
         var x = c * (1 - Math.Abs(h / 60 % 2 - 1));

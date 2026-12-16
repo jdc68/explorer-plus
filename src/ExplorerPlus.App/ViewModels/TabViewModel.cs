@@ -976,6 +976,12 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         foreach (var i in _all) i.RefreshImage();
     }
 
+    public void RefreshIcons()
+    {
+        foreach (var i in _all) i.RefreshIcon();
+        OnPropertyChanged(nameof(Icon));
+    }
+
     private void ApplyViewMode(ViewMode mode)
     {
         if (_viewMode == mode) return;
