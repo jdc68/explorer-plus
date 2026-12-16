@@ -775,7 +775,7 @@
                 </TreeView.Resources>
             </TreeView>
 
-            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch"
+            <GridSplitter Grid.Column="1" Width="5" MinWidth="0" HorizontalAlignment="Center" VerticalAlignment="Stretch"
                           Background="Transparent" ResizeBehavior="PreviousAndNext" DragCompleted="OnSidebarResized" />
 
             <Grid Grid.Column="2">
@@ -826,7 +826,7 @@
                                          Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
                         </Grid>
                     </Border>
-                    <GridSplitter x:Name="DualSplitter" Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                    <GridSplitter x:Name="DualSplitter" Grid.Column="1" Width="5" MinWidth="0" HorizontalAlignment="Center" VerticalAlignment="Stretch"
                                   Background="{DynamicResource DividerStrokeColorDefaultBrush}" ResizeBehavior="PreviousAndNext" Visibility="Collapsed" />
                     <Border x:Name="RightPaneHost" Grid.Column="2" BorderThickness="0" BorderBrush="Transparent"
                             PreviewMouseDown="OnPanePreviewMouseDown" PreviewGotKeyboardFocus="OnPaneGotFocus">
@@ -865,7 +865,7 @@
                     </Border>
                 </Grid>
                 <!-- ===== Preview / details pane (Alt+P, Alt+Shift+P) ===== -->
-                <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent"
+                <GridSplitter Grid.Column="1" Width="5" MinWidth="0" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent"
                               ResizeBehavior="PreviousAndNext" DragCompleted="OnPaneResized"
                               Visibility="{Binding Pane.IsOpen, Converter={StaticResource BoolToVis}}" />
                 <Border Grid.Column="2" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"

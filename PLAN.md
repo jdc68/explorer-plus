@@ -346,7 +346,7 @@ src/ExplorerPlus.Core          no WPF
   Navigation/                  PathParser, ExplorerCommandLine
   Integration/                 DefaultFileManager, InheritedEnvironment
   Threading/                   StaWorkerPool
-src/ExplorerPlus.App           WPF, .NET 9 Fluent theme; Program (single instance before WPF), App
+src/ExplorerPlus.App           WPF, .NET 10 Fluent theme; Program (single instance before WPF), App
   Views/                       MainWindow (+ .Tabs, .Panes, .Commands, .Columns, .DragDrop, .Perf, .InUse), FileListView,
                                VirtualizingWrapPanel, SmoothScroller, AddressBar, BreadcrumbPanel, PreviewHost,
                                HoverPreview + HoverPopup, QuickLookWindow, BatchRenameWindow, CompareWindow,
@@ -366,7 +366,7 @@ tests/ExplorerPlus.Core.Tests  xUnit on the real shell and temp folders; one fil
                                FileOperationTests, ViewTests, IndexTests, HoverPreviewTests, ShellWindowTests …)
 ```
 
-Why WPF on .NET 9:
+Why WPF on .NET 10:
 - Mature list virtualization.
 - A Windows 11 Fluent theme with light/dark modes.
 - Easy COM interop.
