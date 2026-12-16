@@ -10,7 +10,7 @@ InstallModes:
 UpgradeBehavior: install
 Dependencies:
   PackageDependencies:
-    - PackageIdentifier: Microsoft.DotNet.DesktopRuntime.9
+    - PackageIdentifier: Microsoft.DotNet.DesktopRuntime.10
 Installers:
   - Architecture: {arch}
     InstallerUrl: {url}

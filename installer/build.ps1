@@ -96,7 +96,7 @@ if ($Release) {
     $body = @()
     if ($Notes) { $body += $Notes, "" }
     if ($changes) { $body += "Changes:", "" ; $body += $changes; $body += "" }
-    $body += "Install: download ExplorerPlus-$Version-$Arch.msi below and run it. It installs for the current user, without admin rights, and needs the .NET 9 Desktop Runtime."
+    $body += "Install: download ExplorerPlus-$Version-$Arch.msi below and run it. It installs for the current user, without admin rights, and needs the .NET 10 Desktop Runtime."
     $releaseNotes = $body -join "`n"
     if ($InstallerUrl -like "*REPLACE-ME*") { $InstallerUrl = "https://github.com/$repo/releases/download/$tag/ExplorerPlus-{version}-{arch}.msi" }
 

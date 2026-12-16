@@ -2,11 +2,11 @@
 
 A fast, keyboard-friendly replacement for File Explorer on Windows 11. It is built on the real Windows shell, so This PC, the Recycle Bin, network locations, phones, zip folders and shell extensions all work as they do in Explorer. Folders open without the "Working on it…" wait, and there is no OneDrive or Copilot clutter.
 
-Requires Windows 10 2004 or later (made for Windows 11) and the [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0).
+Requires Windows 10 2004 or later (made for Windows 11) and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ## Install
 
-Download the MSI from the [latest release](https://github.com/jdc68/explorer-plus/releases/latest) and run it. It installs to `%LocalAppData%\Programs\Explorer+` without admin rights, adds a Start menu shortcut, and needs the [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0). Installing a newer MSI upgrades the old copy. Uninstall it from Settings ▸ Apps.
+Download the MSI from the [latest release](https://github.com/jdc68/explorer-plus/releases/latest) and run it. It installs to `%LocalAppData%\Programs\Explorer+` without admin rights, adds a Start menu shortcut, and needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). Installing a newer MSI upgrades the old copy. Uninstall it from Settings ▸ Apps.
 
 To build the installer yourself:
 
