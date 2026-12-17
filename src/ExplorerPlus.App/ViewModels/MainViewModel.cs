@@ -473,6 +473,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Handles Enter in the address bar: paths, shell: names, URLs and commands.</summary>
     public async Task NavigateFromAddressBarAsync(string text)
     {
+        if (SelectedTab is { Location: { } here } tab &&
+            AddressText.Match(text, here, tab.Breadcrumb.Select(s => s.Location).ToList()) is { } place)
+        {
+            await NavigateAsync(place);
+            return;
+        }
         var current = SelectedTab?.Location?.FileSystemPath;
         var parsed = PathParser.Parse(text, current);
         switch (parsed.Kind)

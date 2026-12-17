@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>0.1.74</Version>
+    <Version>0.1.75</Version>
     <Product>Explorer+</Product>
     <!-- WPF0001: the Fluent theme (ThemeMode) is still experimental in .NET 10. CA1416: whole solution is Windows-only. -->
     <NoWarn>$(NoWarn);WPF0001;CA1416;SYSLIB1054;SYSLIB1096</NoWarn>

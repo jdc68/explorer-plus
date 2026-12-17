@@ -43,7 +43,7 @@
                                             BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
                                     <StackPanel Orientation="Horizontal">
                                         <Button Style="{StaticResource CrumbButton}" Content="{Binding Name}"
-                                                Click="OnSegmentClick" MouseUp="OnSegmentMouseUp" ToolTip="{Binding Location.EditText}" />
+                                                Click="OnSegmentClick" MouseUp="OnSegmentMouseUp" ToolTip="{Binding Location.FileSystemPath}" />
                                         <Button Style="{StaticResource ChevronButton}" Content="&#xE76C;" Click="OnChevronClick"
                                                 AutomationProperties.Name="{Binding Name, StringFormat='Folders in {0}'}" />
                                     </StackPanel>

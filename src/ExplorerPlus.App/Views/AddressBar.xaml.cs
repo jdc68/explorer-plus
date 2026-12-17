@@ -1,9 +1,11 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using ExplorerPlus.App.Services;
 using ExplorerPlus.App.ViewModels;
+using ExplorerPlus.Core.Navigation;
 using ExplorerPlus.Core.Shell;
 using ExplorerPlus.Core.Threading;
 
@@ -14,10 +16,38 @@ public partial class AddressBar : UserControl
     private CancellationTokenSource? _suggestCts;
     private bool _settingText;
 
+    private TabViewModel? _tab;
+
     public AddressBar()
     {
         InitializeComponent();
         UiScale.ScalePopup(SuggestionPopup);
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is MainViewModel old) old.PropertyChanged -= OnVmChanged;
+            if (e.NewValue is MainViewModel vm) vm.PropertyChanged += OnVmChanged;
+            WatchTab(Vm?.SelectedTab);
+        };
+    }
+
+    // another tab or place while editing: the typed text belongs to the old one (I73)
+    private void OnVmChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(MainViewModel.SelectedTab) || Vm?.SelectedTab == _tab) return;
+        WatchTab(Vm?.SelectedTab);
+        if (IsEditing) EndEdit(returnFocus: true);
+    }
+
+    private void OnTabChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TabViewModel.Location) && IsEditing) EndEdit(returnFocus: true);
+    }
+
+    private void WatchTab(TabViewModel? tab)
+    {
+        if (_tab is not null) _tab.PropertyChanged -= OnTabChanged;
+        _tab = tab;
+        if (_tab is not null) _tab.PropertyChanged += OnTabChanged;
     }
 
     /// <summary>Raised when editing ends so the window can return focus to the file list.</summary>
@@ -30,7 +60,9 @@ public partial class AddressBar : UserControl
     public void BeginEdit(string? text = null)
     {
         _settingText = true;
-        Editor.Text = text ?? Vm?.SelectedTab?.Location?.EditText ?? "";
+        Editor.Text = text ?? (Vm?.SelectedTab is { Location: { } here } tab
+            ? AddressText.For(here, tab.Breadcrumb.Select(s => s.Location).ToList())
+            : "");
         _settingText = false;
         Editor.Visibility = Visibility.Visible;
         CrumbView.Visibility = Visibility.Hidden;

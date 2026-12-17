@@ -549,7 +549,7 @@ public partial class MainWindow : Window
 
     private static MenuItem HistoryItem(TabViewModel tab, ShellLocation l)
     {
-        var item = new MenuItem { Header = l.DisplayName, ToolTip = l.EditText };
+        var item = new MenuItem { Header = l.DisplayName, ToolTip = l.FileSystemPath };
         item.Click += async (_, _) => await tab.GoToHistoryAsync(l);
         return item;
     }
