@@ -1078,9 +1078,13 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnRenameBoxRightButtonDown(object sender, MouseButtonEventArgs e) => EditBoxMenu.OnPreviewRightButtonDown(sender, e);
+
     private void OnRenameBoxLostFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if ((sender as TextBox)?.DataContext is ItemViewModel item && item.IsRenaming && !_renameCancelled) CommitRename(item);
+        if (sender is not TextBox { DataContext: ItemViewModel item } box || !item.IsRenaming || _renameCancelled) return;
+        if (EditBoxMenu.KeepsEdit(box, e, () => { if (item.IsRenaming && !_renameCancelled) { CommitRename(item); FocusList(); } })) return;
+        CommitRename(item);
     }
 
     private async void CommitRename(ItemViewModel item)
@@ -1153,6 +1157,8 @@ public partial class MainWindow : Window
 
     private void OnFileListContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
+        // the rename box keeps its text menu
+        if (FindAncestor<TextBox>(e.OriginalSource as DependencyObject) is not null) return;
         e.Handled = true;
         if (Tab is null) return;
         if (FindAncestor<GridViewColumnHeader>(e.OriginalSource as DependencyObject) is { } header)

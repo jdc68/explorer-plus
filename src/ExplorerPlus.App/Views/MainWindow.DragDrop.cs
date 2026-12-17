@@ -32,7 +32,8 @@ public partial class MainWindow
     private void OnFileListPreviewRightButtonDown(object sender, MouseButtonEventArgs e)
     {
         _pressPoint = e.GetPosition(FileList);
-        _pressOnItem = FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject) is not null;
+        _pressOnItem = FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject) is not null &&
+                       FindAncestor<TextBox>(e.OriginalSource as DependencyObject) is null;
         // after the click has selected the row
         if (_pressOnItem) Dispatcher.BeginInvoke(DispatcherPriority.Input, PrepareItemsMenu);
     }

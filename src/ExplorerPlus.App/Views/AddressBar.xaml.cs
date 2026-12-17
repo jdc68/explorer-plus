@@ -160,8 +160,17 @@ public partial class AddressBar : UserControl
 
     private void OnEditorLostFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (IsEditing && !SuggestionList.IsKeyboardFocusWithin) EndEdit(returnFocus: false);
+        if (!IsEditing || SuggestionList.IsKeyboardFocusWithin) return;
+        if (EditBoxMenu.KeepsEdit(Editor, e, () => { if (IsEditing) EndEdit(returnFocus: true); }))
+        {
+            _suggestCts?.Cancel();
+            SuggestionPopup.IsOpen = false;
+            return;
+        }
+        EndEdit(returnFocus: false);
     }
+
+    private void OnEditorRightButtonDown(object sender, MouseButtonEventArgs e) => EditBoxMenu.OnPreviewRightButtonDown(sender, e);
 
     private void OnEditorTextChanged(object sender, TextChangedEventArgs e)
     {

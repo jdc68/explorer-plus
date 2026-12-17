@@ -185,11 +185,11 @@
         </Style>
         <DataTemplate x:Key="RenameBoxTemplate">
             <TextBox Style="{StaticResource RenameBox}" Margin="-4,0,0,0"
-                     Loaded="OnRenameBoxLoaded" PreviewKeyDown="OnRenameBoxKeyDown" LostKeyboardFocus="OnRenameBoxLostFocus" />
+                     Loaded="OnRenameBoxLoaded" PreviewKeyDown="OnRenameBoxKeyDown" PreviewMouseRightButtonDown="OnRenameBoxRightButtonDown" LostKeyboardFocus="OnRenameBoxLostFocus" />
         </DataTemplate>
         <DataTemplate x:Key="WrappedRenameBoxTemplate">
             <TextBox Style="{StaticResource RenameBox}" TextWrapping="Wrap" TextAlignment="Center"
-                     Loaded="OnRenameBoxLoaded" PreviewKeyDown="OnRenameBoxKeyDown" LostKeyboardFocus="OnRenameBoxLostFocus" />
+                     Loaded="OnRenameBoxLoaded" PreviewKeyDown="OnRenameBoxKeyDown" PreviewMouseRightButtonDown="OnRenameBoxRightButtonDown" LostKeyboardFocus="OnRenameBoxLostFocus" />
         </DataTemplate>
 
         <!-- Rename box and check box are built only while shown; a ContentPresenter wouldn't do, its DataContext is its own Content -->

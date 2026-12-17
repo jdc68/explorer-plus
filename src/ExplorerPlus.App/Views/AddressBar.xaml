@@ -59,7 +59,7 @@
                 </DockPanel>
                 <TextBox x:Name="Editor" Visibility="Collapsed" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Address"
                          VerticalContentAlignment="Center" Padding="8,0" MinHeight="30"
-                         PreviewKeyDown="OnEditorKeyDown" LostKeyboardFocus="OnEditorLostFocus" TextChanged="OnEditorTextChanged" />
+                         PreviewKeyDown="OnEditorKeyDown" PreviewMouseRightButtonDown="OnEditorRightButtonDown" LostKeyboardFocus="OnEditorLostFocus" TextChanged="OnEditorTextChanged" />
             </Grid>
         </Border>
 
