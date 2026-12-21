@@ -465,10 +465,11 @@ public partial class MainWindow
         Add("Zoom out", () => Zoom(-1), "Ctrl+-", "");
 
         // Tools
-        if (tab?.Location?.FileSystemPath is not null)
+        if (tab?.CanOpenTerminal == true)
         {
             Add("Open terminal here", () => Await(() => ViewModel.OpenTerminalAsync()), "Ctrl+Shift+`", "");
             Add("Open terminal here as administrator", () => Await(() => ViewModel.OpenTerminalAsync(elevated: true)), null, "");
+            if (ViewModel.IsClaudeInstalled) Add("Open Claude Code here", () => Await(ViewModel.OpenClaudeAsync), null, "");
         }
         Add("Map network drive…", ViewModel.MapNetworkDrive, null, "");
         Add("Disconnect network drive…", ViewModel.DisconnectNetworkDrive, null, "");

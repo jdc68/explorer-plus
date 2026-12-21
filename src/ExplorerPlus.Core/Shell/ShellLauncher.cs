@@ -64,11 +64,75 @@ public static class ShellLauncher
         var verb = elevated ? "runas" : null;
         return kind switch
         {
-            TerminalKind.WindowsTerminal => RunAsync("wt.exe", $"-d \"{directory.TrimEnd('\\')}\\.\"", directory, owner, verb),
+            TerminalKind.WindowsTerminal => RunAsync("wt.exe", $"-d {WtFolderArgument(directory)}", directory, owner, verb),
             TerminalKind.Cmd => RunAsync("cmd.exe", null, directory, owner, verb),
             TerminalKind.Pwsh => RunAsync("pwsh.exe", "-NoLogo", directory, owner, verb),
             _ => RunAsync("powershell.exe", "-NoLogo", directory, owner, verb),
         };
+    }
+
+    public static Task OpenClaudeAsync(string directory, string? claude, IntPtr owner)
+    {
+        if (claude is null) throw new InvalidOperationException("Claude Code isn't installed.");
+        // claude goes by its full path: the PATH of a window started at sign-in is stale, and wt's default profile may be a WSL one
+        return IsOnPath("wt.exe")
+            ? RunAsync("wt.exe", ClaudeWtArguments(directory, claude), directory, owner)
+            : RunAsync("powershell.exe", ClaudePowerShellArguments(claude), directory, owner);
+    }
+
+    // The trailing \. keeps the closing quote from being eaten, and wt splits on ; even inside quotes
+    internal static string WtFolderArgument(string directory) =>
+        $"\"{directory.TrimEnd('\\').Replace(";", "\\;")}\\.\"";
+
+    // An npm claude.cmd can't be a wt command by itself, so it goes through cmd
+    internal static string ClaudeWtArguments(string directory, string claude) =>
+        $"-d {WtFolderArgument(directory)} " + (IsBatch(claude) ? $"cmd.exe /c \"{claude}\"" : $"\"{claude}\"");
+
+    internal static string ClaudePowerShellArguments(string claude) =>
+        $"-NoLogo -NoExit -Command \"& '{claude.Replace("'", "''")}'\"";
+
+    private static bool IsBatch(string path) => path.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase);
+
+    // The PATH is read fresh from the registry, not from the process: a claude installed after sign-in isn't on the process PATH yet
+    public static string? FindClaude() => FindClaudeIn(RegistryPathDirs());
+
+    internal static string? FindClaudeIn(IEnumerable<string> dirs)
+    {
+        var list = dirs.ToList();
+        foreach (var name in new[] { "claude.exe", "claude.cmd" })
+            foreach (var dir in list)
+            {
+                try
+                {
+                    var candidate = Path.Combine(dir.Trim().Trim('"'), name);
+                    if (File.Exists(candidate)) return candidate;
+                }
+                catch { }
+            }
+        return null;
+    }
+
+    // Machine entries first, like the PATH a new process gets
+    internal static IReadOnlyList<string> RegistryPathDirs()
+    {
+        var dirs = new List<string>();
+        foreach (var path in new[]
+        {
+            RegistryPath(Microsoft.Win32.Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+            RegistryPath(Microsoft.Win32.Registry.CurrentUser, "Environment"),
+        })
+            if (path is not null) dirs.AddRange(path.Split(';', StringSplitOptions.RemoveEmptyEntries));
+        return dirs;
+    }
+
+    private static string? RegistryPath(Microsoft.Win32.RegistryKey hive, string subKey)
+    {
+        try
+        {
+            using var key = hive.OpenSubKey(subKey);
+            return key?.GetValue("Path") is string value ? Environment.ExpandEnvironmentVariables(value) : null;
+        }
+        catch { return null; }
     }
 
     private static void Execute(Pidl pidl, IntPtr owner, string? verb, string? directory)

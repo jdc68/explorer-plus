@@ -601,10 +601,17 @@
                               ToolTip="Dual pane (Ctrl+\). Tab switches panes, Alt+F5 copies and Alt+F6 moves to the other pane."
                               AutomationProperties.Name="Dual pane" Margin="2,0" />
                 <Rectangle Width="1" Margin="6,6" Fill="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                <Button Style="{StaticResource CommandButton}" Click="OnTerminalClick" ToolTip="Open a terminal in this folder (Ctrl+Shift+`)" AutomationProperties.Name="Terminal">
+                <Button Style="{StaticResource CommandButton}" Click="OnTerminalClick" IsEnabled="{Binding SelectedTab.CanOpenTerminal}" ToolTip="Open a terminal in this folder (Ctrl+Shift+`)" AutomationProperties.Name="Terminal">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE756;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <TextBlock Text="Terminal" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource CommandButton}" Click="OnClaudeClick" IsEnabled="{Binding SelectedTab.CanOpenTerminal}"
+                        Visibility="{Binding IsClaudeInstalled, Converter={StaticResource BoolToVis}}" ToolTip="Open Claude Code in this folder" AutomationProperties.Name="Claude Code">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8BD;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="Claude Code" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource CommandButton}" Click="OnPaletteClick" ToolTip="Command palette (Ctrl+K)" AutomationProperties.Name="Command palette">

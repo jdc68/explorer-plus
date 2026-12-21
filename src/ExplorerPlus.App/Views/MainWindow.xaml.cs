@@ -147,7 +147,7 @@ public partial class MainWindow : Window
         // so "Show in folder" in other apps finds this window
         _shellWindow = new ShellWindowRegistration(_hwnd, OnShellSelect, OnShellBrowse, () => Dispatcher.InvokeAsync(Close));
         _shellWindow.Navigated(Tab?.Location);
-        Activated += (_, _) => _shellWindow.Activated(true);
+        Activated += (_, _) => { _shellWindow.Activated(true); _ = ViewModel.RefreshClaudeAsync(); };
         Deactivated += (_, _) => _shellWindow.Activated(false);
         Closed += (_, _) => _shellWindow.Dispose();
     }
@@ -616,6 +616,7 @@ public partial class MainWindow : Window
     private void OnCopyPathClick(object sender, RoutedEventArgs e) => ViewModel.CopyPaths(Selection);
     private async void OnDeleteClick(object sender, RoutedEventArgs e) => await ViewModel.DeleteAsync(Selection, permanent: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
     private async void OnTerminalClick(object sender, RoutedEventArgs e) => await ViewModel.OpenTerminalAsync();
+    private async void OnClaudeClick(object sender, RoutedEventArgs e) => await ViewModel.OpenClaudeAsync();
     private void OnPropertiesClick(object sender, RoutedEventArgs e) => ShowProperties();
     private void OnPaletteClick(object sender, RoutedEventArgs e) => ShowPalette();
     private void OnSettingsClick(object sender, RoutedEventArgs e) => ShowSettings();
@@ -1145,6 +1146,7 @@ public partial class MainWindow : Window
     private const int CmdCleanup = ShellContextMenu.FirstCustomId + 25;
     private const int CmdChecksum = ShellContextMenu.FirstCustomId + 26;
     private const int CmdPasteAsFile = ShellContextMenu.FirstCustomId + 27;
+    private const int CmdClaude = ShellContextMenu.FirstCustomId + 28;
     private const int CmdCompressBase = ShellContextMenu.FirstCustomId + 20; // + (int)ArchiveFormat
     private const int CmdTagBase = ShellContextMenu.FirstCustomId + 200;
     private const int CmdChoiceLimit = 50;
@@ -1471,7 +1473,8 @@ public partial class MainWindow : Window
             new() { Text = "Group by", Children = groupItems },
             new() { Text = "Refresh", Id = CmdRefresh },
         };
-        if (location.FileSystemPath is not null) custom.Add(new CustomMenuItem { Text = "Open in Terminal", Id = CmdTerminal });
+        if (tab.CanOpenTerminal) custom.Add(new CustomMenuItem { Text = "Open in Terminal", Id = CmdTerminal });
+        if (tab.CanOpenTerminal && ViewModel.IsClaudeInstalled) custom.Add(new CustomMenuItem { Text = "Open Claude Code", Id = CmdClaude });
         if (location.IsFileSystemFolder && PasteData.Available() is not PasteKind.None and var paste)
             custom.Add(new CustomMenuItem { Text = paste == PasteKind.Picture ? "Paste picture as file" : "Paste text as file", Id = CmdPasteAsFile });
 
@@ -1504,6 +1507,9 @@ public partial class MainWindow : Window
                 break;
             case MenuResultKind.Custom when result.CustomId == CmdTerminal:
                 _ = ViewModel.OpenTerminalAsync();
+                break;
+            case MenuResultKind.Custom when result.CustomId == CmdClaude:
+                _ = ViewModel.OpenClaudeAsync();
                 break;
             case MenuResultKind.Custom when result.CustomId == CmdPasteAsFile:
                 _ = ViewModel.PasteAsFileAsync();

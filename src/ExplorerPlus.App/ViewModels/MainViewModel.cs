@@ -541,9 +541,34 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public async Task OpenTerminalAsync(bool elevated = false)
     {
-        var dir = SelectedTab?.Location?.FileSystemPath;
+        var dir = SelectedTab?.WorkDirectory;
         if (dir is null) { ShowNotice("A terminal can only be opened in a file-system folder."); return; }
         await LaunchAsync(() => ShellLauncher.OpenTerminalAsync(dir, TerminalKind.Default, Hwnd, elevated));
+    }
+
+    private string? _claudePath;
+
+    public bool IsClaudeInstalled => _claudePath is not null;
+
+    // Looked up again on every window activation, so a claude installed or removed after sign-in shows or hides the button
+    public async Task<string?> RefreshClaudeAsync()
+    {
+        var found = await Task.Run(ShellLauncher.FindClaude);
+        if (found != _claudePath)
+        {
+            _claudePath = found;
+            OnPropertyChanged(nameof(IsClaudeInstalled));
+        }
+        return found;
+    }
+
+    public async Task OpenClaudeAsync()
+    {
+        var dir = SelectedTab?.WorkDirectory;
+        if (dir is null) { ShowNotice("Claude Code can only be opened in a file-system folder."); return; }
+        var claude = await RefreshClaudeAsync();
+        if (claude is null) { ShowNotice("Claude Code isn't installed."); return; }
+        await LaunchAsync(() => ShellLauncher.OpenClaudeAsync(dir, claude, Hwnd));
     }
 
     private async Task LaunchAsync(Func<Task> launch)

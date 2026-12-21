@@ -126,6 +126,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsFlat));
             OnPropertyChanged(nameof(CanFlat));
             OnPropertyChanged(nameof(FlatKind));
+            OnPropertyChanged(nameof(CanOpenTerminal));
             OnPropertyChanged(nameof(IsCleanup));
             OnPropertyChanged(nameof(Cleanup));
             OnPropertyChanged(nameof(IsOldCleanup));
@@ -260,6 +261,16 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         if (_location is not { IsCleanup: true, SearchScope: { } scope } || query == _location.Cleanup) return Task.CompletedTask;
         return NavigateAsync(CleanupList.Create(query, scope), NavMode.Replace);
     }
+
+    // Where a terminal or Claude Code opens: this folder, or for app-made views the folder they searched
+    public string? WorkDirectory => _location switch
+    {
+        { IsFileSystemFolder: true } => _location.FileSystemPath,
+        { SearchScope: { IsFileSystemFolder: true } scope } => scope.FileSystemPath,
+        _ => null,
+    };
+
+    public bool CanOpenTerminal => WorkDirectory is not null;
 
     public bool IsFlat => _location?.IsFlat == true;
     public bool CanFlat => IsFlat || Kind == LocationKind.Folder && _location is { IsFileSystemFolder: true };
