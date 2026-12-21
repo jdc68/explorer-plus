@@ -52,7 +52,7 @@ public class ClaudeLauncherTests : IDisposable
     [InlineData(@"C:\My Projects", @"C:\My Projects\.")]
     [InlineData(@"C:\папка и проект", @"C:\папка и проект\.")]
     public void Wt_arguments_quote_the_folder_with_the_trailing_dot(string directory, string expected) =>
-        Assert.Equal($"-d \"{expected}\" \"C:\\claude.exe\"", ShellLauncher.ClaudeWtArguments(directory, @"C:\claude.exe"));
+        Assert.Equal($"-d \"{expected}\" powershell.exe -NoLogo -NoExit -Command \"& 'C:\\claude.exe'\"", ShellLauncher.ClaudeWtArguments(directory, @"C:\claude.exe"));
 
     [Fact]
     public void PowerShell_command_runs_the_full_claude_path() =>
@@ -65,8 +65,19 @@ public class ClaudeLauncherTests : IDisposable
             ShellLauncher.ClaudePowerShellArguments(@"C:\claude's.exe"));
 
     [Fact]
-    public void Wt_arguments_send_an_npm_cmd_through_cmd() =>
-        Assert.Equal("-d \"C:\\work\\.\" cmd.exe /c \"C:\\npm\\claude.cmd\"", ShellLauncher.ClaudeWtArguments(@"C:\work", @"C:\npm\claude.cmd"));
+    public void Wt_arguments_run_an_npm_cmd_from_powershell_and_escape_semicolons() =>
+        Assert.Equal(@"-d ""C:\work\."" powershell.exe -NoLogo -NoExit -Command ""& 'C:\n\;pm\claude.cmd'""",
+            ShellLauncher.ClaudeWtArguments(@"C:\work", @"C:\n;pm\claude.cmd"));
+
+    [Fact]
+    public void PowerShell_command_starts_remote_control() =>
+        Assert.Equal(@"-NoLogo -NoExit -Command ""& 'C:\claude.exe' remote-control""",
+            ShellLauncher.ClaudePowerShellArguments(@"C:\claude.exe", remoteControl: true));
+
+    [Fact]
+    public void Wt_arguments_start_remote_control_in_powershell() =>
+        Assert.Equal(@"-d ""C:\work\."" powershell.exe -NoLogo -NoExit -Command ""& 'C:\claude.exe' remote-control""",
+            ShellLauncher.ClaudeWtArguments(@"C:\work", @"C:\claude.exe", remoteControl: true));
 
     [Fact]
     public void Wt_folder_escapes_semicolons() =>

@@ -562,13 +562,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         return found;
     }
 
-    public async Task OpenClaudeAsync()
+    public async Task OpenClaudeAsync(bool remoteControl = false)
     {
         var dir = SelectedTab?.WorkDirectory;
         if (dir is null) { ShowNotice("Claude Code can only be opened in a file-system folder."); return; }
         var claude = await RefreshClaudeAsync();
         if (claude is null) { ShowNotice("Claude Code isn't installed."); return; }
-        await LaunchAsync(() => ShellLauncher.OpenClaudeAsync(dir, claude, Hwnd));
+        await LaunchAsync(() => ShellLauncher.OpenClaudeAsync(dir, claude, Hwnd, remoteControl));
     }
 
     private async Task LaunchAsync(Func<Task> launch)

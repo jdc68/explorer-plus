@@ -71,27 +71,26 @@ public static class ShellLauncher
         };
     }
 
-    public static Task OpenClaudeAsync(string directory, string? claude, IntPtr owner)
+    // Claude runs in PowerShell, in Windows Terminal when it is there; the shell stays open after /exit
+    public static Task OpenClaudeAsync(string directory, string? claude, IntPtr owner, bool remoteControl = false)
     {
         if (claude is null) throw new InvalidOperationException("Claude Code isn't installed.");
-        // claude goes by its full path: the PATH of a window started at sign-in is stale, and wt's default profile may be a WSL one
+        // claude goes by its full path: the PATH of a window started at sign-in is stale
         return IsOnPath("wt.exe")
-            ? RunAsync("wt.exe", ClaudeWtArguments(directory, claude), directory, owner)
-            : RunAsync("powershell.exe", ClaudePowerShellArguments(claude), directory, owner);
+            ? RunAsync("wt.exe", ClaudeWtArguments(directory, claude, remoteControl), directory, owner)
+            : RunAsync("powershell.exe", ClaudePowerShellArguments(claude, remoteControl), directory, owner);
     }
 
     // The trailing \. keeps the closing quote from being eaten, and wt splits on ; even inside quotes
     internal static string WtFolderArgument(string directory) =>
         $"\"{directory.TrimEnd('\\').Replace(";", "\\;")}\\.\"";
 
-    // An npm claude.cmd can't be a wt command by itself, so it goes through cmd
-    internal static string ClaudeWtArguments(string directory, string claude) =>
-        $"-d {WtFolderArgument(directory)} " + (IsBatch(claude) ? $"cmd.exe /c \"{claude}\"" : $"\"{claude}\"");
+    internal static string ClaudeWtArguments(string directory, string claude, bool remoteControl = false) =>
+        $"-d {WtFolderArgument(directory)} powershell.exe {ClaudePowerShellArguments(claude, remoteControl).Replace(";", "\\;")}";
 
-    internal static string ClaudePowerShellArguments(string claude) =>
-        $"-NoLogo -NoExit -Command \"& '{claude.Replace("'", "''")}'\"";
-
-    private static bool IsBatch(string path) => path.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase);
+    // An npm claude.cmd runs from PowerShell too: only .ps1 files are held back by its execution policy
+    internal static string ClaudePowerShellArguments(string claude, bool remoteControl = false) =>
+        $"-NoLogo -NoExit -Command \"& '{claude.Replace("'", "''")}'{(remoteControl ? " remote-control" : "")}\"";
 
     // The PATH is read fresh from the registry, not from the process: a claude installed after sign-in isn't on the process PATH yet
     public static string? FindClaude() => FindClaudeIn(RegistryPathDirs());

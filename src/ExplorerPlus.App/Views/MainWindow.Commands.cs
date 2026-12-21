@@ -469,7 +469,11 @@ public partial class MainWindow
         {
             Add("Open terminal here", () => Await(() => ViewModel.OpenTerminalAsync()), "Ctrl+Shift+`", "");
             Add("Open terminal here as administrator", () => Await(() => ViewModel.OpenTerminalAsync(elevated: true)), null, "");
-            if (ViewModel.IsClaudeInstalled) Add("Open Claude Code here", () => Await(ViewModel.OpenClaudeAsync), null, "");
+            if (ViewModel.IsClaudeInstalled)
+            {
+                Add("Open Claude Code here", () => Await(() => ViewModel.OpenClaudeAsync()), null, "");
+                Add("Open Claude Code Remote Control here", () => Await(() => ViewModel.OpenClaudeAsync(remoteControl: true)), null, "");
+            }
         }
         Add("Map network drive…", ViewModel.MapNetworkDrive, null, "");
         Add("Disconnect network drive…", ViewModel.DisconnectNetworkDrive, null, "");

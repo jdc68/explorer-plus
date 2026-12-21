@@ -616,7 +616,13 @@ public partial class MainWindow : Window
     private void OnCopyPathClick(object sender, RoutedEventArgs e) => ViewModel.CopyPaths(Selection);
     private async void OnDeleteClick(object sender, RoutedEventArgs e) => await ViewModel.DeleteAsync(Selection, permanent: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
     private async void OnTerminalClick(object sender, RoutedEventArgs e) => await ViewModel.OpenTerminalAsync();
-    private async void OnClaudeClick(object sender, RoutedEventArgs e) => await ViewModel.OpenClaudeAsync();
+    private void OnClaudeMenuClick(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = ClaudeButton, Placement = PlacementMode.Bottom };
+        menu.Items.Add(MenuEntry("Open a session", null, async () => await ViewModel.OpenClaudeAsync(), "\uE8BD"));
+        menu.Items.Add(MenuEntry("Open Remote Control", null, async () => await ViewModel.OpenClaudeAsync(remoteControl: true), "\uE8AF"));
+        menu.IsOpen = true;
+    }
     private void OnPropertiesClick(object sender, RoutedEventArgs e) => ShowProperties();
     private void OnPaletteClick(object sender, RoutedEventArgs e) => ShowPalette();
     private void OnSettingsClick(object sender, RoutedEventArgs e) => ShowSettings();
@@ -1147,6 +1153,7 @@ public partial class MainWindow : Window
     private const int CmdChecksum = ShellContextMenu.FirstCustomId + 26;
     private const int CmdPasteAsFile = ShellContextMenu.FirstCustomId + 27;
     private const int CmdClaude = ShellContextMenu.FirstCustomId + 28;
+    private const int CmdClaudeRemote = ShellContextMenu.FirstCustomId + 29;
     private const int CmdCompressBase = ShellContextMenu.FirstCustomId + 20; // + (int)ArchiveFormat
     private const int CmdTagBase = ShellContextMenu.FirstCustomId + 200;
     private const int CmdChoiceLimit = 50;
@@ -1474,7 +1481,12 @@ public partial class MainWindow : Window
             new() { Text = "Refresh", Id = CmdRefresh },
         };
         if (tab.CanOpenTerminal) custom.Add(new CustomMenuItem { Text = "Open in Terminal", Id = CmdTerminal });
-        if (tab.CanOpenTerminal && ViewModel.IsClaudeInstalled) custom.Add(new CustomMenuItem { Text = "Open Claude Code", Id = CmdClaude });
+        if (tab.CanOpenTerminal && ViewModel.IsClaudeInstalled)
+            custom.Add(new CustomMenuItem
+            {
+                Text = "Claude Code",
+                Children = [new() { Text = "Open a session", Id = CmdClaude }, new() { Text = "Open Remote Control", Id = CmdClaudeRemote }],
+            });
         if (location.IsFileSystemFolder && PasteData.Available() is not PasteKind.None and var paste)
             custom.Add(new CustomMenuItem { Text = paste == PasteKind.Picture ? "Paste picture as file" : "Paste text as file", Id = CmdPasteAsFile });
 
@@ -1510,6 +1522,9 @@ public partial class MainWindow : Window
                 break;
             case MenuResultKind.Custom when result.CustomId == CmdClaude:
                 _ = ViewModel.OpenClaudeAsync();
+                break;
+            case MenuResultKind.Custom when result.CustomId == CmdClaudeRemote:
+                _ = ViewModel.OpenClaudeAsync(remoteControl: true);
                 break;
             case MenuResultKind.Custom when result.CustomId == CmdPasteAsFile:
                 _ = ViewModel.PasteAsFileAsync();
