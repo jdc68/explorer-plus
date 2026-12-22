@@ -39,7 +39,7 @@ public static class PathParser
             if (text.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)) return new(AddressKind.Url, text);
 
         // Before expanding variables: a search URL is full of %XX escapes.
-        if (SearchLocation.IsSearchUrl(text)) return new(AddressKind.Location, text);
+        if (SearchLocation.IsSearchUrl(text) || ContentSearch.IsUrl(text)) return new(AddressKind.Location, text);
 
         text = Environment.ExpandEnvironmentVariables(text);
 

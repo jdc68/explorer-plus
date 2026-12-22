@@ -19,6 +19,7 @@ public static class ColumnCatalog
     public const string Folder = "System.ItemFolderPathDisplay";
     public const string Git = "ExplorerPlus.Git";
     public const string Tags = "ExplorerPlus.Tags";
+    public const string Match = "ExplorerPlus.Match";
     public const string SpaceUsed = "ExplorerPlus.SpaceUsed";
 
     // Date taken, or Date created when the picture has none
@@ -46,6 +47,7 @@ public static class ColumnCatalog
         new(Folder, "Location", 260),
         new(Git, "Git status", 110, Category: "Explorer+"),
         new(Tags, "Tags", 160, Category: "Explorer+"),
+        new(Match, "Text found", 420, Category: "Explorer+"),
         new("System.Author", "Authors", 170, Category: "Documents"),
         new("System.Title", "Title", 200, Category: "Documents"),
         new("System.Keywords", "Keywords", 160, Category: "Documents"),
@@ -80,12 +82,13 @@ public static class ColumnCatalog
 
     public static ColumnDef? Get(string id) => ById.GetValueOrDefault(id);
 
-    public static List<string> DefaultFor(FolderContent content, LocationKind kind, bool git = false)
+    public static List<string> DefaultFor(FolderContent content, LocationKind kind, bool git = false, bool inside = false)
     {
         List<string> columns = kind switch
         {
             LocationKind.ThisPC => [Name, Type, "System.Capacity", "System.FreeSpace", SpaceUsed],
             LocationKind.Home => [Name, Modified, Folder],
+            LocationKind.Search when inside => [Name, Match, Folder, Modified, Size],
             LocationKind.Search => [Name, Modified, Type, Size, Folder],
             LocationKind.RecycleBin => [Name, "System.Recycle.DeletedFrom", "System.Recycle.DateDeleted", Size, Type],
             _ => content switch

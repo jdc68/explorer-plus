@@ -232,6 +232,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         } + (cleanup.IncludeSystem ? "" : " Windows, program and hidden folders aren't included."),
         LocationKind.Search when _location!.IsFlat => _location.FlatKind is { Length: > 0 } kind
             ? $"No {kind.ToLowerInvariant()} below {_location.SearchScope!.DisplayName}." : $"No files below {_location.SearchScope!.DisplayName}.",
+        LocationKind.Search when _location!.IsContentSearch => $"No file in {_location.SearchScope!.DisplayName} contains “{ContentSearch.TextOf(_location.SearchQuery!)}”.",
         LocationKind.Search => "No items match your search.",
         LocationKind.Home => "Pin folders and star files (Ctrl+D) to see them here.",
         LocationKind.RecycleBin => "The Recycle Bin is empty.",
@@ -481,7 +482,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     }
 
     private List<string> DefaultColumns(FolderContent content) =>
-        ColumnCatalog.DefaultFor(content, Kind, git: _gitColumn && AppSettings.Current.ShowGitStatus);
+        ColumnCatalog.DefaultFor(content, Kind, git: _gitColumn && AppSettings.Current.ShowGitStatus, inside: _location?.IsContentSearch == true);
 
     /// <summary>
     /// Searches for <paramref name="query"/> in this tab's folder (or the folder of the current results): instantly
@@ -503,7 +504,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             await NavigateAsync(IndexSearch.Create(query, scope!), replace ? NavMode.Replace : NavMode.New);
             return true;
         }
-        var search = await StaWorkerPool.Enumeration.Run(() => SearchLocation.Create(query, scope!));
+        var search = await CreateSearchAsync(query, scope!);
         if (search is null) return false;
         if (replace) ClearFilterText();
         await NavigateAsync(search, replace ? NavMode.Replace : NavMode.New);
@@ -551,7 +552,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             }
             await Task.Delay(windows ? 800 : _typedFrom is null ? 300 : 150, cts.Token);
             if (_typedFrom is not null && query == _location?.SearchQuery) return;
-            var results = windows ? await CreateWindowsSearchAsync(query, scope) : IndexSearch.Create(query, scope);
+            var results = windows ? await CreateTypedSearchAsync(query, scope) : IndexSearch.Create(query, scope);
             if (results is null || cts.IsCancellationRequested) return;
             _typedFrom = scope;
             await NavigateAsync(results, NavMode.Replace);
@@ -559,9 +560,18 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException) { }
     }
 
-    private static async Task<ShellLocation?> CreateWindowsSearchAsync(string query, ShellLocation scope)
+    // inside files for content:words in a folder, otherwise Windows Search
+    private static async Task<ShellLocation?> CreateSearchAsync(string query, ShellLocation scope)
     {
-        try { return await StaWorkerPool.Enumeration.Run(() => SearchLocation.Create(query, scope)); }
+        if (!ContentSearch.IsQuery(query) || !ContentSearch.CanSearch(scope))
+            return await StaWorkerPool.Enumeration.Run(() => SearchLocation.Create(query, scope));
+        return ContentSearch.TextOf(query).Length > 0 ? ContentSearch.Create(query, scope) : null;
+    }
+
+    private static async Task<ShellLocation?> CreateTypedSearchAsync(string query, ShellLocation scope)
+    {
+        if (ContentSearch.IsQuery(query) && ContentSearch.TextOf(query).Length < MinTypedQuery) return null;
+        try { return await CreateSearchAsync(query, scope); }
         catch (Exception ex) when (ex is not OperationCanceledException) { return null; }
     }
 
@@ -750,14 +760,15 @@ public sealed class TabViewModel : ObservableObject, IDisposable
                 // a batch read before the cancel can get here after the next load has finished
                 if (cts.IsCancellationRequested) return;
                 foreach (var e in batch) fresh.Add(NewItem(e));
-                if (!shownFirst || (clearFirst && sinceApply.ElapsedMilliseconds > 400))
+                if (location.IsContentSearch && (fresh.Count == Items.Count || !clearFirst)) UpdateStatus();
+                else if (!shownFirst || (clearFirst && sinceApply.ElapsedMilliseconds > 400))
                 {
                     shownFirst = true;
                     SetAll(fresh);
                     if (clearFirst) ChooseViewFromContent();
                     await ApplyViewAsync(keepSelection: false);
                     if (cts.IsCancellationRequested) return;
-                    if (clearFirst) ScrollToTopRequested?.Invoke();
+                    if (clearFirst && !location.IsContentSearch) ScrollToTopRequested?.Invoke();
                     sinceApply.Restart();
                 }
             }
@@ -767,7 +778,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             if (clearFirst) ChooseViewFromContent();
             var select = ResolveSelection(selectPath, keep) ?? TakeShellSelection();
             await ApplyViewAsync(keepSelection: false, select: select);
-            if (clearFirst && select is not { Count: > 0 }) ScrollToTopRequested?.Invoke();
+            if (clearFirst && !location.IsContentSearch && select is not { Count: > 0 }) ScrollToTopRequested?.Invoke();
             RequestFolderSizes(_all);
             if (IsThisPC) _ = UpdateDrivesAsync(withFacts: true);
         }
@@ -963,7 +974,8 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     // ---------- View mode ----------
 
     // Every search shares one remembered view (each query has its own URL).
-    private string? FolderKey => _location?.IsSearch == true ? SearchLocation.Scheme
+    private string? FolderKey => _location?.IsContentSearch == true ? ContentSearch.Scheme
+        : _location?.IsSearch == true ? SearchLocation.Scheme
         : _location?.IsTagView == true ? TagView.Scheme
         : _location?.IsDuplicates == true ? DuplicateFinder.Scheme
         : _location?.IsRecentChanges == true ? RecentChanges.Scheme
@@ -974,7 +986,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private bool IsThisPC => Kind == LocationKind.ThisPC;
     private bool IsNetwork => Kind == LocationKind.Network;
     // recent changes come newest first, by the newer of the modified and created times; clean-up lists biggest first
-    private bool KeepsOwnOrder => IsHome || IsThisPC || _location?.IsRecentChanges == true || IsCleanup || _location?.IsIndexSearch == true;
+    private bool KeepsOwnOrder => IsHome || IsThisPC || _location?.IsRecentChanges == true || IsCleanup || _location?.IsIndexSearch == true || _location?.IsContentSearch == true;
     private SortColumn DefaultSort => KeepsOwnOrder ? SortColumn.Default : SortColumn.Name;
     private string? DefaultGroup => IsHome || IsThisPC || IsNetwork || _location?.IsDuplicates == true || IsFlat ? ColumnCatalog.Section : null;
     private ViewMode DefaultMode => IsThisPC || IsNetwork ? ViewMode.Tiles : ViewMode.Details;
@@ -1288,11 +1300,14 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         UpdateStatus();
     }
 
+    // reading files can take minutes, so its rows go away while it still runs
+    private bool IsListing => _isLoading && _location?.IsContentSearch != true;
+
     // searches, tag views and duplicates aren't folders, so they hear about deletes from anywhere
     private void RemoveGone(string? path)
     {
         if (path is null) return;
-        if (_isLoading) { (_goneDuringLoad ??= []).Add(path); return; }
+        if (IsListing) { (_goneDuringLoad ??= []).Add(path); return; }
         if (_location?.DuplicatesIn is { } root && !IsSameOrInside(path, root.TrimEnd('\\'))) return;
         var folder = path.TrimEnd('\\');
         Drop(_all.Where(i => i.Entry.Path is { } p && IsSameOrInside(p, folder)).ToList());
@@ -1328,7 +1343,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     {
         if (folder is null) _recheckAll = true;
         else (_recheckIn ??= new(StringComparer.OrdinalIgnoreCase)).Add(folder.TrimEnd('\\'));
-        if (!_isLoading) ScheduleRecheck();
+        if (!IsListing) ScheduleRecheck();
     }
 
     private void ScheduleRecheck()
@@ -1343,7 +1358,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
 
     private async Task RecheckAsync()
     {
-        if (_isLoading) return;
+        if (IsListing) return;
         var all = _recheckAll;
         var folders = _recheckIn;
         _recheckAll = false;
@@ -1573,6 +1588,13 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             ItemCountText += (ListFilter.Length == 0 ? _folderTotal : null) is { } total ? " · " + ItemViewModel.FormatSizeShort(total)
                 : _sizesPending.Count > 0 || _folderTotalPending ? " · measuring size…"
                 : " · " + ItemViewModel.FormatSizeShort(Items.Sum(i => Math.Max(0, i.SortSize)));
+        if (_location?.ContentResults is { } inside)
+        {
+            ItemCountText = $"{Items.Count:N0} file{(Items.Count == 1 ? "" : "s")}" + (inside.Truncated ? $" (the first {ContentSearch.Limit:N0})" : "")
+                            + (_isLoading ? $" · searching, {inside.Read:N0} read so far" : $" · {inside.Read:N0} read")
+                            + (inside.NotRead > 0 ? $" · {inside.NotRead:N0} couldn't be read" : "")
+                            + (inside.ReadInPart > 0 ? $" · {inside.ReadInPart:N0} too big, only the start read" : "");
+        }
         if (!_isLoading && (_location?.IndexResults ?? _location?.RecentResults ?? _location?.FlatResults ?? _location?.CleanupResults) is { } found)
         {
             if (found.Truncated)

@@ -61,6 +61,7 @@ Explorer's own shortcuts (`Alt+Left`, `Alt+Up`, `F5`, `Ctrl+Shift+N`, `Alt+Enter
 - Start typing in a folder to filter it instantly. Press `Enter` in the search box to search the folder and everything below it.
 - The address bar accepts `shell:` paths, `%ENV%` variables, and `cmd`, `powershell` or `wt` to open a terminal in the current folder.
 - Instant search syntax: words must all match (`report 2026`), `*.pdf` matches the whole name, a word with `\` matches the path, `"quoted text"` keeps spaces and `!word` excludes.
+- `content:some words` in the search box looks inside the files of a folder and everything below it: text and code, Word, Excel, PowerPoint, OpenDocument and PDF. Names go first to narrow it: `*.cs content:some words`.
 - Pick a view by hand and Explorer+ remembers it for that folder. Settings ▸ Files and folders can forget them all.
 
 ## Windows integration

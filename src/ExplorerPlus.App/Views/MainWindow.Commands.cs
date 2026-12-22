@@ -110,6 +110,13 @@ public partial class MainWindow
         });
     }
 
+    private void SearchInsideFiles()
+    {
+        FilterBox.Focus();
+        FilterBox.Text = ContentSearch.Prefix;
+        FilterBox.CaretIndex = FilterBox.Text.Length;
+    }
+
     private async Task SearchEverywhereAsync()
     {
         if (await ViewModel.OpenSearchEverywhereAsync() is null) return;
@@ -415,6 +422,7 @@ public partial class MainWindow
         }
         Add("Edit the address", () => Address.BeginEdit(), "Ctrl+L", "");
         Add("Filter or search this folder", () => { FilterBox.Focus(); FilterBox.SelectAll(); }, "Ctrl+E", "");
+        if (ContentSearch.CanSearch(tab?.SearchScope)) Add("Search inside files in this folder", SearchInsideFiles, null, "");
         Add("Search all drives", () => Await(SearchEverywhereAsync), "Ctrl+Shift+F", "");
         Add("New tab", () => Await(() => ViewModel.OpenTabAsync(AppSettings.Current.StartLocation)), "Ctrl+T", Glyphs.Tab);
         if (ViewModel.CurrentTab is { } stripTab)

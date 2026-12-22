@@ -768,3 +768,16 @@ I13 built (16 Nov 2026):
     - Putting changes in the open folder into the list in batches: no gain. The shell already merges a burst into one "folder changed", and the CPU stayed the same.
   - Checked: `ViewTests.Rows_on_screen_read_their_columns_in_one_go`, `perf.ps1` before and after, folder loads side by side with the old build (the same), and the suite in two halves: 470 of 473, and the three that failed (`SearchDeleteTests`, `FastRecycleTests`, `ShellNotifyTests`, one each) passed on their own (`i75-*.log`).
   - Not tried by hand: scrolling with the Git column in the installed app, and Home and the sidebar following a pin made in File Explorer.
+- **I62. Search inside files** (22 Dec 2026, 0.1.87)
+  - Decided with the user: text, Office and PDF (option 3 of the spec).
+  - `content:words` in the search box, typed or with Enter, reads the files of the folder and everything below it (`Core/Shell/ContentSearch`). Names before the prefix narrow it (`*.cs content:words`, the instant-search syntax). The results are a location of their own (`explorerplus-content:`), in the order found, with a "Text found" column: the line number and the line. The palette and the More menu have "Search inside files", which puts the prefix in the box.
+  - Text: UTF-8, UTF-16 with a mark and the ANSI code page, in 64 KB blocks, up to 20 MB of a file. Office Open XML and OpenDocument: zip and XML (`DocumentText`), so Office isn't needed. PDF, RTF, `.doc`, `.xls`, `.ppt`, `.xlsb` and `.msg`: the installed text filters (`IFilter`).
+  - The filters run in a helper process (`ExplorerPlus.exe --filter-host`, `FilterHost`), one per reading thread and started at the first such document. A filter that crashes or takes over 15 s ends only that process; the file counts as not read and the next document starts a new one.
+  - One walking thread, then 2 to 8 reading threads on an SSD, 4 on a server and 1 on a hard disk, at background priority. Files that aren't on this PC (OneDrive placeholders) are never opened.
+  - Findings:
+    - Windows' own PDF filter fails in `LoadIFilter` with `E_NOINTERFACE`: it takes only a stream. It is created from its registered class and gets one (`LoadFromStream`).
+    - Without the "apply attributes" flags in `IFilter::Init` the PDF and RTF filters return no text and no error.
+    - `FolderLoader`'s own batching sends a batch only when the next item comes, so rare hits would have waited for the next one. `ContentSearch.Run` sends batches on a clock, empty ones too.
+  - Measured: about 0.1 ms a file, most of it opening the file. This repository with its performance data (about 115,000 files on E:, a hard disk) took 113 s the first time and 11.5 s again; `C:\Program Files\dotnet` (4,700 files read, SSD) 16 s and 0.5 s. Background priority made no difference on an idle PC (11.5 s with and without).
+  - Checked: `ContentSearchTests` (the query, encodings, block borders, the cap, Office files, PDF and RTF through the helper), 57 of 58 real PDFs and both real `.doc` files read, and a dev build with a typed search (rows and the count moving while it reads, clearing the box back to the folder). `perf.ps1` wasn't run.
+  - Not tried by hand: see "Search inside files" in PLAN.md's open checks.

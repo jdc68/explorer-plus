@@ -1,5 +1,6 @@
 using ExplorerPlus.App.Services;
 using ExplorerPlus.Core.Integration;
+using ExplorerPlus.Core.Shell;
 
 namespace ExplorerPlus.App;
 
@@ -14,6 +15,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (IsOnly(args, FilterHost.Arg)) return FilterHost.Serve();
         InheritedEnvironment.RemoveClaudeVariables();
 
         // Folder links and "Show in folder" usually find Explorer+ already running. Hand the arguments over before

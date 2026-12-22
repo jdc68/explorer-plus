@@ -782,6 +782,9 @@ public partial class MainWindow : Window
         menu.Items.Add(MenuEntry("Open in new window", "Ctrl+N", NewWindowHere, ""));
         menu.Items.Add(WorkspacesMenu());
         menu.Items.Add(TagsMenu(Selection));
+        var inside = MenuEntry("Search inside files", null, SearchInsideFiles, "\uE721");
+        inside.IsEnabled = ContentSearch.CanSearch(Tab?.SearchScope);
+        menu.Items.Add(inside);
         menu.Items.Add(MenuEntry("Find duplicate files", null, FindDuplicates, "\uE8C8"));
         menu.Items.Add(MenuEntry("Compare and sync folders…", null, CompareFolders, "\uE8AB"));
         menu.Items.Add(MenuEntry("Recent changes", null, () => ShowRecentChanges(here: false), SidebarViewModel.RecentGlyph));

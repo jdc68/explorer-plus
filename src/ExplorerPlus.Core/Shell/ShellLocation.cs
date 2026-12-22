@@ -32,6 +32,11 @@ public sealed class ShellLocation
 
     public bool IsIndexSearch => IndexResults is not null;
 
+    // search inside files only: how the reading goes
+    public ContentSearchInfo? ContentResults { get; init; }
+
+    public bool IsContentSearch => ContentResults is not null;
+
     // the items tagged with this (Explorer+ tags), for a tag's own location
     public string? Tag { get; init; }
 
@@ -122,6 +127,7 @@ public sealed class ShellLocation
             if (string.Equals(parsingName, Known.Home, StringComparison.OrdinalIgnoreCase)) return CreateHome();
             if (SearchLocation.IsSearchUrl(parsingName)) return SearchLocation.FromUrl(parsingName);
             if (IndexSearch.IsUrl(parsingName)) return IndexSearch.FromUrl(parsingName);
+            if (ContentSearch.IsUrl(parsingName)) return ContentSearch.FromUrl(parsingName);
             if (TagView.IsUrl(parsingName)) return TagView.FromUrl(parsingName);
             if (DuplicateFinder.IsUrl(parsingName)) return DuplicateFinder.FromUrl(parsingName);
             if (RecentChanges.IsUrl(parsingName)) return RecentChanges.FromUrl(parsingName);

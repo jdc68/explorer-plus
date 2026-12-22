@@ -187,6 +187,7 @@ public sealed class ItemViewModel : ObservableObject
                 catch { }
                 if (state is { } s) value = new PropertyValue(GitStatus.Label(s), (int)s);
             }
+            else if (k == ColumnCatalog.Match && _entry.Match is { } match) value = new PropertyValue(match, match);
             else if (k == ColumnCatalog.SpaceUsed && HasSpaceInfo)
                 value = new PropertyValue(UsedFraction.ToString("P0"), UsedFraction);
             _props ??= new Dictionary<string, PropertyValue>(StringComparer.OrdinalIgnoreCase);

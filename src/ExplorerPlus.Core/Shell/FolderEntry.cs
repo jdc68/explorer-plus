@@ -52,6 +52,9 @@ public sealed class FolderEntry
     /// <summary>Home only: the Recent folder shortcut this item was found through.</summary>
     public string? RecentLink { get; set; }
 
+    // search inside files only: the line that holds the text
+    public string? Match { get; set; }
+
     public bool IsHidden => (FileAttributes & FileAttr.HIDDEN) != 0 || ShellAttributes.HasFlag(SFGAO.HIDDEN);
     public bool IsProtectedSystem => (FileAttributes & (FileAttr.HIDDEN | FileAttr.SYSTEM)) == (FileAttr.HIDDEN | FileAttr.SYSTEM);
 
