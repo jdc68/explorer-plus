@@ -420,6 +420,12 @@ WinUI 3 is the stack Microsoft is still fixing for Explorer, and the Files app s
 
 Machine: Ryzen 7 5800X, 16 logical processors, x64 ReadyToRun build (0.1.57 on 8 Dec, 0.1.27 with the I15 fixes on 16 Nov), scratch files on E:. A later run the same afternoon (16 Nov, 15:43, with the menu, load and start changes above) ran with OBS, FL Studio and Chrome Remote Desktop open (about 29% CPU) and the shell's menu slower for every program (about 180 ms): cold start 1.17 s (window 1.04 s), 10,000 files 117 ms, 100,000 files 0.38 s with a 163 ms stall, menu 188 ms median (720 ms the first time, after a minute idle), filter 48 ms to the frame and 60 ms busy, memory 201 / 119 MB with 3 tabs. Compare runs only on a quiet machine. Measured with `installer/perf.ps1` (by hand; the app measures itself through `Services/PerfProbe` when `EXPLORERPLUS_PERF` is set, results in `artifacts/perf/`). Bold rows are over target. "Busy" is the time until the UI thread is idle again; "to the frame" is the first frame with the new rows.
 
+**Observation, 22 Dec 2026 (local time, Chișinău): the index service keeps the hard disk busy after a power-on.** After a full shutdown and power-on, opening a video took about 10 s and drive E: (HDD) was at 100%.
+- The disk load was `ExplorerPlus.IndexService`: after every power-on it reads the whole MFT of all drives again. Fast Startup is off.
+- E: this time: names (`Scan`, normal I/O priority) 226 s, 01:14:18–01:18:04; sizes (`ReadSizes`) 55 s, until 01:18:59. Usually 59–88 s and 33–43 s.
+- Why `Scan` took 226 s wasn't established.
+- Ideas, nothing decided: keep the index on disk together with the USN journal position and read only the changes at startup; run `Scan` at background priority; take names and sizes in one pass over the MFT.
+
 ## Sources
 - [Windows Latest — File Explorer finally getting faster in 2026](https://www.windowslatest.com/2026/03/30/windows-11-file-explorer-is-finally-getting-faster-in-2026-but-its-been-slower-than-windows-10-for-years)
 - [WebProNews — Legacy folder-discovery feature causes lag](https://www.webpronews.com/windows-11-file-explorer-lag-legacy-xp-feature-fix-via-registry-tweak)
