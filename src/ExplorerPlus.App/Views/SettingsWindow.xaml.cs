@@ -30,7 +30,7 @@ public partial class SettingsWindow : Window
         User32.SetWindowLongPtr(hwnd, User32.GWL_STYLE, (IntPtr)(style & ~(User32.WS_MINIMIZEBOX | User32.WS_MAXIMIZEBOX)));
     }
 
-    /// <summary>Shows the one Settings window, over <paramref name="owner"/>.</summary>
+    /// <summary>Shows the one Settings window, over <paramref name="owner"/>; the other windows are blocked until it closes.</summary>
     public static void ShowFor(Window owner)
     {
         if (_open is { } open)
@@ -40,7 +40,7 @@ public partial class SettingsWindow : Window
             return;
         }
         _open = new SettingsWindow { Owner = owner };
-        _open.Show();
+        _open.ShowDialog();
     }
 
     private void OnForgetViewsClick(object sender, RoutedEventArgs e) => Vm.ForgetFolderViews();
