@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using ExplorerPlus.App.Infrastructure;
 using ExplorerPlus.App.Services;
 using ExplorerPlus.Core.Shell;
@@ -95,6 +96,8 @@ public sealed class ItemViewModel : ObservableObject
     private Dictionary<string, PropertyValue>? _props;
     private HashSet<string>? _pendingProps;
     private bool _fetchScheduled;
+    private static readonly List<ItemViewModel> FetchQueue = []; // UI thread only
+    private static DispatcherOperation? _fetch;
 
     /// <summary>A shell property as text ("System.Music.Artist"); empty until loaded. Bindings use this indexer, so
     /// only items on screen ever read metadata, batched into one call per item.</summary>
@@ -119,11 +122,21 @@ public sealed class ItemViewModel : ObservableObject
         _pendingProps ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!_pendingProps.Add(key) || _fetchScheduled) return;
         _fetchScheduled = true;
-        Application.Current.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        FetchQueue.Add(this);
+        if (_fetch?.Status != DispatcherOperationStatus.Pending)
+            _fetch = Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, FetchQueued);
+    }
+
+    // all waiting rows in one go: a call per row laid the list out again after each one
+    private static void FetchQueued()
+    {
+        var items = FetchQueue.ToArray();
+        FetchQueue.Clear();
+        foreach (var item in items)
         {
-            _fetchScheduled = false;
-            if (_pendingProps.Count > 0) _ = LoadPropertiesAsync(_pendingProps.ToList());
-        });
+            item._fetchScheduled = false;
+            if (item._pendingProps is { Count: > 0 } keys) _ = item.LoadPropertiesAsync(keys.ToList());
+        }
     }
 
     /// <summary>Reads the given properties (skipping ones already known) on the property workers.</summary>

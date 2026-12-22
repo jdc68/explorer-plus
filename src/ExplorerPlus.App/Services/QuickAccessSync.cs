@@ -15,8 +15,7 @@ public static class QuickAccessSync
 
     public static void Start()
     {
-        var home = ShellNative.TryParse(WindowsQuickAccess.HomeFolder);
-        if (home is not null) ShellChangeWatcher.Instance.Watch(home, false, SHCNE.ALLEVENTS, _ => Schedule());
+        ShellChangeWatcher.Instance.Watch(WindowsQuickAccess.HomeFolder, SHCNE.ALLEVENTS, _ => Schedule());
         AppSettings.Current.Changed += Schedule;
         Schedule();
     }

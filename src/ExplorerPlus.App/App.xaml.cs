@@ -115,6 +115,7 @@ public partial class App : Application
         };
         CutItems.Start();
         HandleCommandLine(e.Args, fromOtherInstance: false);
+        RenderWarmUp.Stop();
         ExplorerTakeover.Start(args =>
         {
             Background.Efficiency.Leave();

@@ -74,11 +74,12 @@ public sealed class FolderSizeService
     /// <summary>Something inside <paramref name="path"/> changed: forget it and every ancestor's size.</summary>
     public void Invalidate(string path, bool includeDescendants = false)
     {
+        if (_cache.IsEmpty) return; // called for every change on every drive
         path = Normalize(path);
         if (includeDescendants)
         {
             var prefix = path + "\\";
-            foreach (var key in _cache.Keys)
+            foreach (var (key, _) in _cache)
                 if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) _cache.TryRemove(key, out _);
         }
         var removedAny = false;

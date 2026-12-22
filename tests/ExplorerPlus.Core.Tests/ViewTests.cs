@@ -233,6 +233,22 @@ public class ViewTests
     });
 
     [Fact]
+    public void Rows_on_screen_read_their_columns_in_one_go() => RunSta(() =>
+    {
+        var items = Enumerable.Range(0, 30).Select(i => new ItemViewModel(AFile($"{i}.txt"))).ToList();
+        var posted = 0;
+        Dispatcher.CurrentDispatcher.Hooks.OperationPosted += (_, e) =>
+        {
+            if (e.Operation.Priority == DispatcherPriority.Background) posted++;
+        };
+        foreach (var item in items) Assert.Equal("", item[ColumnCatalog.Tags]);
+        Assert.Equal(1, posted);
+
+        PumpUntil(() => items.All(i => i.HasProperty(ColumnCatalog.Tags)));
+        Assert.All(items, i => Assert.True(i.HasProperty(ColumnCatalog.Tags)));
+    });
+
+    [Fact]
     public void Selecting_a_new_item_leaves_its_rename_box_focused() => RunSta(() =>
     {
         var template = (DataTemplate)System.Windows.Markup.XamlReader.Parse(

@@ -39,7 +39,11 @@ public static class Program
             }
         }
 
-        if (instance is not null) AppSettings.StartLoading();
+        if (instance is not null)
+        {
+            AppSettings.StartLoading();
+            RenderWarmUp.Start();
+        }
         var app = new App(instance);
         app.InitializeComponent();
         return app.Run();

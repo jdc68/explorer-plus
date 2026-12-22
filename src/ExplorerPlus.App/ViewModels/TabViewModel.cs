@@ -428,8 +428,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         if (location.IsHome)
         {
             // Stars and settings raise their own events; opening a file anywhere updates the Recent folder.
-            var recent = ShellNative.TryParse(Environment.GetFolderPath(Environment.SpecialFolder.Recent));
-            return recent is null ? null : ShellChangeWatcher.Instance.Watch(recent, false, SHCNE.ALLEVENTS, _ => ScheduleRefresh(1500));
+            return ShellChangeWatcher.Instance.Watch(Environment.GetFolderPath(Environment.SpecialFolder.Recent), SHCNE.ALLEVENTS, _ => ScheduleRefresh(1500));
         }
         var watch = ShellChangeWatcher.Instance.Watch(location.Pidl, false, SHCNE.ALLEVENTS, OnShellChange);
         if (!location.IsNetwork) return watch;
@@ -813,6 +812,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         _all = items;
         _allVersion++;
         _byName.Clear();
+        _byName.EnsureCapacity(items.Count);
         foreach (var i in items) _byName.TryAdd(i.Name, i);
     }
 

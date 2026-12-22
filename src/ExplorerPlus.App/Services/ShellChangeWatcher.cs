@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using ExplorerPlus.Core.Shell;
+using ExplorerPlus.Core.Threading;
 using ExplorerPlus.Interop;
 
 namespace ExplorerPlus.App.Services;
@@ -41,6 +42,22 @@ public sealed class ShellChangeWatcher
         return new Registration(() =>
         {
             if (_registrations.Remove(slot, out var r)) Shell32.SHChangeNotifyDeregister(r.Id);
+        });
+    }
+
+    // the shell finds the folder off the UI thread, so the watch begins a moment later
+    public IDisposable Watch(string folder, SHCNE events, Action<ShellChange> callback)
+    {
+        IDisposable? watch = null;
+        var disposed = false;
+        StaWorkerPool.General.Run(() => ShellNative.TryParse(folder)).ContinueWith(t => _window.Dispatcher.BeginInvoke(() =>
+        {
+            if (!disposed && t is { IsCompletedSuccessfully: true, Result: { } pidl }) watch = Watch(pidl, false, events, callback);
+        }), TaskScheduler.Default);
+        return new Registration(() =>
+        {
+            disposed = true;
+            watch?.Dispose();
         });
     }
 
