@@ -66,6 +66,7 @@ Explorer's own shortcuts (`Alt+Left`, `Alt+Up`, `F5`, `Ctrl+Shift+N`, `Alt+Enter
 ## Windows integration
 
 - **Default file manager** (Settings ▸ Windows integration, off by default): folder links from other apps and `Win+E` open in Explorer+. It is set per user, needs no admin rights, and can be undone with one click or by uninstalling.
+- **Taking over File Explorer windows** (on while Explorer+ is the default file manager): when an app starts File Explorer itself, on a folder, This PC, Home or the Recycle Bin, Explorer+ opens that place instead. Hold Shift while it opens to keep File Explorer.
 - **Background mode** (on by default): closing the last window keeps Explorer+ running without a window, so the next folder opens in about 0.2 s. It can also start at sign-in. More ▸ Exit really quits.
 - **Instant search service** (Settings ▸ Instant search, off by default): a small Windows service reads each NTFS drive's file table and follows its change journal. Turning it on asks for admin rights once. Searches only return what the signed-in user is allowed to see. "Turn off and remove" deletes it.
 - **Command line**: `ExplorerPlus.exe` accepts the same arguments as `explorer.exe` (`/select,file`, `/e,`, `/n`, `/root,`, `shell:` and CLSID paths). A second launch opens in the running instance.
@@ -74,7 +75,6 @@ Explorer's own shortcuts (`Alt+Left`, `Alt+Up`, `F5`, `Ctrl+Shift+N`, `Alt+Enter
 ### Known limits
 
 - The Open and Save dialogs inside other apps, the desktop and the taskbar stay File Explorer's, because they run inside those apps.
-- Some apps start `explorer.exe` directly for "Show in folder", which skips the default file manager setting.
 - Instant search covers NTFS drives only. Other drives use Windows Search.
 
 ## Settings and data

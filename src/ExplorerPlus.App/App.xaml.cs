@@ -115,6 +115,15 @@ public partial class App : Application
         };
         CutItems.Start();
         HandleCommandLine(e.Args, fromOtherInstance: false);
+        ExplorerTakeover.Start(args =>
+        {
+            Background.Efficiency.Leave();
+            return Dispatcher.InvokeAsync(() =>
+            {
+                User32.AllowOwnForeground();
+                HandleCommandLine(args, fromOtherInstance: true);
+            }, DispatcherPriority.Send).Task;
+        });
         JumpLists.Schedule();
         Task.Run(Background.SyncStartupEntry); // keeps the sign-in entry pointing at this copy
     }
@@ -406,6 +415,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        ExplorerTakeover.Stop();
         ShellWindowRegistration.Flush(TimeSpan.FromSeconds(1));
         _instance?.Dispose();
         base.OnExit(e);

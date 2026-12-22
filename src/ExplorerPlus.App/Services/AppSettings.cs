@@ -47,6 +47,9 @@ public sealed class AppSettings
 
     public bool OpenFoldersInNewTab { get; set; } = true;
 
+    // only while Explorer+ is the default file manager
+    public bool TakeOverExplorer { get; set; } = true;
+
     // Treemap or Sunburst, the last chart picked in the disk usage window
     public string DiskUsageChart { get; set; } = "Treemap";
 

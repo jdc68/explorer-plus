@@ -272,6 +272,16 @@ public sealed class SettingsViewModel : ObservableObject
     };
 
     public bool IsDefault => _defaultStatus.State == DefaultFileManagerState.On;
+    public bool TakeOverExplorer
+    {
+        get => S.TakeOverExplorer;
+        set
+        {
+            Change(() => S.TakeOverExplorer = value);
+            Task.Run(ExplorerTakeover.Sync);
+        }
+    }
+
     public bool CanMakeDefault => _defaultStatus.State != DefaultFileManagerState.On;
     public bool CanRestoreExplorer => _defaultStatus.State != DefaultFileManagerState.Off;
 
@@ -401,6 +411,7 @@ public sealed class SettingsViewModel : ObservableObject
         }
         catch (Exception ex) { IntegrationMessage = "Couldn't change the setting: " + ex.Message; }
         RefreshDefaultStatus();
+        Task.Run(ExplorerTakeover.Sync);
     }
 
     public void RestoreExplorer()
@@ -412,6 +423,7 @@ public sealed class SettingsViewModel : ObservableObject
         }
         catch (Exception ex) { IntegrationMessage = "Couldn't change the setting: " + ex.Message; }
         RefreshDefaultStatus();
+        Task.Run(ExplorerTakeover.Sync);
     }
 
     public void ClearRecentFolders()

@@ -111,6 +111,14 @@ public interface IFolderView
     [PreserveSig] int SelectAndPositionItems(uint cidl, IntPtr apidl, IntPtr apt, uint dwFlags);
 }
 
+[ComImport, Guid("1AC3D9F0-175C-11D1-95BE-00609797EA4F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IPersistFolder2
+{
+    [PreserveSig] int GetClassID(out Guid classId);
+    [PreserveSig] int Initialize(IntPtr pidl);
+    [PreserveSig] int GetCurFolder(out IntPtr pidl);
+}
+
 // IDispatch slots spelled out; IWebBrowser and IWebBrowserApp are prefixes of this vtable
 [ComImport, Guid("D30C1661-CDAF-11D0-8A3E-00C04FC9E26E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface IWebBrowser2

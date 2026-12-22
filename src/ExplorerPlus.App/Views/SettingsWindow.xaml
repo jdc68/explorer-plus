@@ -308,6 +308,10 @@
                         <Button Content="Give folders back to File Explorer" Margin="8,0,0,0" Click="OnRestoreExplorerClick"
                                 IsEnabled="{Binding CanRestoreExplorer}" />
                     </StackPanel>
+                    <CheckBox Content="Take over File Explorer windows" Margin="0,10,0,0"
+                              IsChecked="{Binding TakeOverExplorer}" IsEnabled="{Binding IsDefault}" />
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0"
+                               Text="When File Explorer still opens on its own, on a folder, This PC, Home or the Recycle Bin, Explorer+ shows that place instead and closes the window. Hold Shift while it opens to keep File Explorer." />
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource Card}">
