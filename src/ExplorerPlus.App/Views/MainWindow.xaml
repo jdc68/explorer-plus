@@ -27,16 +27,30 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bd" CornerRadius="6,6,0,0" Padding="{TemplateBinding Padding}" Background="Transparent">
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Bd" CornerRadius="6,6,0,0" Padding="{TemplateBinding Padding}" Background="Transparent">
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="Line" CornerRadius="6,6,0,0" BorderThickness="0,2,0,0" IsHitTestVisible="False" Visibility="Collapsed"
+                                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource LayerFillColorDefaultBrush}" />
+                                <Setter TargetName="Line" Property="Visibility" Value="Visible" />
                             </Trigger>
+                            <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                <Setter TargetName="Line" Property="BorderBrush" Value="{DynamicResource ControlStrongFillColorDefaultBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                                <Setter TargetName="Line" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Line" Property="BorderThickness" Value="1" />
+                                <Setter TargetName="Line" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -60,6 +74,9 @@
                 <DataTrigger Binding="{Binding IsHeader}" Value="True">
                     <Setter Property="Focusable" Value="False" />
                     <Setter Property="Margin" Value="0,8,0,0" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                    <Setter Property="views:DropMark.IsOn" Value="True" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -276,7 +293,7 @@
                     <ContentControl Style="{StaticResource BigStarHost}" HorizontalAlignment="Right" VerticalAlignment="Top" />
                 </Grid>
                 <Grid>
-                    <TextBlock Text="{Binding DisplayName}" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                    <views:NameBlock FileName="{Binding DisplayName}" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                MaxHeight="34" LineHeight="16" LineStackingStrategy="BlockLineHeight"
                                Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVis}}" />
                     <ContentControl Style="{StaticResource WrappedRenameHost}" />
@@ -291,7 +308,7 @@
                 <ContentControl DockPanel.Dock="Right" Style="{StaticResource StarHost}" />
                 <ContentControl DockPanel.Dock="Right" Style="{StaticResource QuickAccessHost}" />
                 <Grid>
-                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                    <views:NameBlock FileName="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVis}}" />
                     <ContentControl Style="{StaticResource RenameHost}" />
                 </Grid>
@@ -339,7 +356,7 @@
                 </Grid>
                 <StackPanel VerticalAlignment="Center">
                     <Grid>
-                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"
+                        <views:NameBlock FileName="{Binding DisplayName}" TextTrimming="CharacterEllipsis"
                                    Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVis}}" />
                         <ContentControl Style="{StaticResource RenameHost}" />
                     </Grid>
@@ -372,7 +389,7 @@
                 </Grid>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <Grid>
-                        <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" FontSize="14"
+                        <views:NameBlock FileName="{Binding DisplayName}" TextTrimming="CharacterEllipsis" FontSize="14"
                                    Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVis}}" />
                         <ContentControl Style="{StaticResource RenameHost}" />
                     </Grid>
@@ -400,7 +417,7 @@
                             <ContentControl DockPanel.Dock="Right" Style="{StaticResource StarHost}" />
                             <ContentControl DockPanel.Dock="Right" Style="{StaticResource QuickAccessHost}" />
                             <Grid>
-                                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                <views:NameBlock FileName="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                            Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVis}}" />
                                 <ContentControl Style="{StaticResource RenameHost}" />
                             </Grid>
@@ -807,7 +824,7 @@
                     <Border x:Name="LeftPaneHost" Grid.Column="0" BorderThickness="0" BorderBrush="Transparent"
                             PreviewMouseDown="OnPanePreviewMouseDown" PreviewGotKeyboardFocus="OnPaneGotFocus">
                         <Grid>
-                            <views:FileListView x:Name="LeftList" AutomationProperties.Name="Items" SelectionMode="Extended"
+                            <views:FileListView x:Name="LeftList" views:NameBlock.Highlight="{Binding Highlight}" AutomationProperties.Name="Items" SelectionMode="Extended"
                                       Style="{StaticResource FileListStyle}"
                                       BorderThickness="0" Background="Transparent" ItemContainerStyle="{StaticResource FileRowStyle}"
                                       VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -844,7 +861,7 @@
                     <Border x:Name="RightPaneHost" Grid.Column="2" BorderThickness="0" BorderBrush="Transparent"
                             PreviewMouseDown="OnPanePreviewMouseDown" PreviewGotKeyboardFocus="OnPaneGotFocus">
                         <Grid>
-                            <views:FileListView x:Name="RightList" AutomationProperties.Name="Items, right pane" SelectionMode="Extended"
+                            <views:FileListView x:Name="RightList" views:NameBlock.Highlight="{Binding Highlight}" AutomationProperties.Name="Items, right pane" SelectionMode="Extended"
                                       Style="{StaticResource FileListStyle}"
                                       BorderThickness="0" Background="Transparent" ItemContainerStyle="{StaticResource FileRowStyle}"
                                       VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -940,13 +957,23 @@
                           ToolTip="Flat view: every file below this folder in one list" AutomationProperties.Name="Flat view"
                           IsChecked="{Binding SelectedTab.IsFlat, Mode=OneWay}"
                           Visibility="{Binding SelectedTab.CanFlat, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
-            <Button x:Name="TransfersButton" DockPanel.Dock="Right" Style="{StaticResource CommandButton}" Click="OnTransfersClick" Margin="8,0,4,0"
-                    Padding="8,0" MinHeight="24" Visibility="Collapsed" AutomationProperties.Name="Transfers" ToolTip="Copies and moves in progress or waiting">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE8AB;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <TextBlock x:Name="TransfersText" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
+            <Grid x:Name="TransfersHost" DockPanel.Dock="Right" Margin="8,0,4,0" Visibility="Collapsed">
+                <Button x:Name="TransfersButton" Style="{StaticResource CommandButton}" Click="OnTransfersClick"
+                        Padding="8,0" MinHeight="24" AutomationProperties.Name="Transfers" ToolTip="Copies and moves in progress or waiting">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8AB;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBlock x:Name="TransfersText" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Border Height="2" CornerRadius="1" Margin="4,0" VerticalAlignment="Bottom" IsHitTestVisible="False"
+                        Background="{DynamicResource ControlStrongFillColorDisabledBrush}">
+                    <Border x:Name="TransfersBar" CornerRadius="1">
+                        <Border.RenderTransform>
+                            <ScaleTransform x:Name="TransfersBarScale" ScaleX="0" />
+                        </Border.RenderTransform>
+                    </Border>
+                </Border>
+            </Grid>
             <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding NoticeActions}" VerticalAlignment="Center" Margin="4,0,0,0" Focusable="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -981,11 +1008,34 @@
                              AutomationProperties.Name="Commands" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              VirtualizingPanel.IsVirtualizing="True" PreviewMouseLeftButtonUp="OnPaletteListClick">
                         <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
                                 <Setter Property="Padding" Value="8,5" />
                                 <Setter Property="MinHeight" Value="34" />
                                 <Setter Property="Margin" Value="0,1" />
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd" Background="Transparent" CornerRadius="4">
+                                                <Grid>
+                                                    <Rectangle x:Name="Pill" Width="3" Height="16" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left"
+                                                               Fill="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
+                                                    <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                    <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
                             </Style>
                         </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>

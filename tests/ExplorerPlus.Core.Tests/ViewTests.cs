@@ -37,6 +37,33 @@ public class ViewTests
     }
 
     [Fact]
+    public void A_sidebar_row_takes_and_loses_the_drop_mark() => RunSta(() =>
+    {
+        var item = new TreeViewItem { Header = "Downloads", ItemsSource = new[] { "child" } };
+        var window = new Window { Content = new TreeView { Items = { item } }, Width = 400, Height = 400, Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false };
+        window.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Dark.xaml"),
+        });
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            var row = (Grid)((Border)item.Template.FindName("Border", item)).Child;
+            var before = row.Children.Count;
+            DropMark.SetIsOn(item, true);
+            window.UpdateLayout();
+            Assert.Equal(before + 1, row.Children.Count);
+            var mark = (Border)row.Children[before];
+            Assert.Equal(row.ActualWidth, mark.ActualWidth, 1);
+            Assert.Same(window.FindResource("AccentFillColorDefaultBrush"), mark.BorderBrush);
+            DropMark.SetIsOn(item, false);
+            Assert.Equal(before, row.Children.Count);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public void Mixed_and_folder_only_folders_get_the_general_view()
     {
         Assert.Equal(FolderContent.General, Classify(AFile("a.mp3"), AFile("b.pdf"), AFile("c.jpg"), AFile("d.exe"), AFile("e.zip")));

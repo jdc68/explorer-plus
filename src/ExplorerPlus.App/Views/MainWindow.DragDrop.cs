@@ -195,7 +195,7 @@ public partial class MainWindow
         }
         else effect = _drop.Over(keys, pt, allowed);
 
-        SetDropHighlight(key is BreadcrumbSegment && effect == DropEffect.None ? null : key);
+        SetDropHighlight(key is not ItemViewModel && effect == DropEffect.None ? null : key);
         e.Effects = (DragDropEffects)effect;
         _dropHelper?.DragOver(ref pt, effect);
     }
@@ -271,7 +271,7 @@ public partial class MainWindow
 
     private void SetDropHighlight(object? target)
     {
-        if (target is not (ItemViewModel or BreadcrumbSegment)) target = null;
+        if (target is not (ItemViewModel or BreadcrumbSegment or SidebarItem or TabViewModel)) target = null;
         if (ReferenceEquals(_dropHighlight, target)) return;
         MarkDropTarget(_dropHighlight, false);
         _dropHighlight = target;
@@ -282,6 +282,8 @@ public partial class MainWindow
     {
         if (target is ItemViewModel item) item.IsDropTarget = on;
         else if (target is BreadcrumbSegment segment) segment.IsDropTarget = on;
+        else if (target is SidebarItem place) place.IsDropTarget = on;
+        else if (target is TabViewModel tab) tab.IsDropTarget = on;
     }
 
     private const DragDropKeyStates MouseButtons =
@@ -504,7 +506,8 @@ public partial class MainWindow
                 item.IsFolder && !scrolling ? new Hold(item, () => HoldNavigate(tab, () => MainViewModel.GetBrowseTargetAsync(item))) : null);
             return;
         }
-        DragOverTarget(e, tab, () => (location.Pidl, true), FolderOf(location));
+        // not the tab: that is its place in the strip
+        DragOverTarget(e, location, () => (location.Pidl, true), FolderOf(location));
     }
 
     // by path: the rows are new ones once the list was left and came back

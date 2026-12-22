@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -39,6 +41,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         Activated += (_, _) => ShelfWindow.LastMain = this;
         InitPanes();
+        Activated += (_, _) => ColorActivePane();
+        Deactivated += (_, _) => ColorActivePane();
         var hover = new HoverPreview(this);
         hover.Attach(LeftList);
         hover.Attach(RightList);
@@ -74,9 +78,14 @@ public partial class MainWindow : Window
         Loaded += (_, _) =>
         {
             TransferQueue.Changed += UpdateTransfers;
+            TransferQueue.Progressed += UpdateTransferBar;
             UpdateTransfers();
         };
-        Closed += (_, _) => TransferQueue.Changed -= UpdateTransfers;
+        Closed += (_, _) =>
+        {
+            TransferQueue.Changed -= UpdateTransfers;
+            TransferQueue.Progressed -= UpdateTransferBar;
+        };
         Closing += OnClosing;
         FolderIcon.Changed += RefreshFolderIcons;
         Activated += (_, _) => FolderIcon.Check();
@@ -959,7 +968,16 @@ public partial class MainWindow : Window
         {
             if (col.Header is not GridViewColumnHeader { Tag: string tag } header) continue;
             var baseName = ColumnCatalog.Get(tag)?.Header ?? tag;
-            header.Content = string.Equals(tab.SortKey, tag, StringComparison.OrdinalIgnoreCase) ? $"{baseName}  {(tab.SortAscending ? "˄" : "˅")}" : baseName;
+            if (!string.Equals(tab.SortKey, tag, StringComparison.OrdinalIgnoreCase))
+            {
+                header.Content = baseName;
+                header.ClearValue(AutomationProperties.NameProperty);
+                continue;
+            }
+            var arrow = new Run(tab.SortAscending ? "˄" : "˅");
+            arrow.SetResourceReference(TextElement.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+            header.Content = new TextBlock { Inlines = { new Run(baseName + "  "), arrow } };
+            AutomationProperties.SetName(header, $"{baseName}  {arrow.Text}");
         }
     }
 

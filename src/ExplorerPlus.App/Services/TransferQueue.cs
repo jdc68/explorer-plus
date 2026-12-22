@@ -51,6 +51,18 @@ public sealed class TransferJob : ObservableObject
     }
 
     public bool IsQueued => _state == TransferState.Queued;
+
+    public double Fraction { get; private set; }
+
+    public bool HasErrors { get; private set; }
+
+    // never goes back: a copy can start over when the shell takes the rest
+    public void Report(double fraction, bool errors)
+    {
+        Fraction = Math.Max(Fraction, Math.Clamp(fraction, 0, 1));
+        HasErrors |= errors;
+        TransferQueue.OnProgress();
+    }
 }
 
 /// <summary>
@@ -66,6 +78,18 @@ public static class TransferQueue
     public static ObservableCollection<TransferJob> Jobs { get; } = [];
 
     public static event Action? Changed;
+
+    public static event Action? Progressed;
+
+    // since the queue was last empty
+    private static int _finished;
+    private static bool _failed;
+
+    public static double Overall => Jobs.Count == 0 ? 0 : (_finished + Jobs.Sum(j => j.Fraction)) / (_finished + Jobs.Count);
+
+    public static bool HasErrors => _failed || Jobs.Any(j => j.HasErrors);
+
+    internal static void OnProgress() => Progressed?.Invoke();
 
     public static int RunningCount => Jobs.Count(j => j.State == TransferState.Running);
 
@@ -110,10 +134,18 @@ public static class TransferQueue
     {
         if (!job.IsQueued || !Scheduler.Cancel(job)) return;
         Jobs.Remove(job);
+        ResetWhenEmpty();
         job.Done.TrySetResult(false);
         job.Busy?.Dispose();
         Changed?.Invoke();
         StartReady();
+    }
+
+    private static void ResetWhenEmpty()
+    {
+        if (Jobs.Count > 0) return;
+        _finished = 0;
+        _failed = false;
     }
 
     private static void StopForQuit(TransferJob job)
@@ -145,6 +177,9 @@ public static class TransferQueue
         catch { /* the work reports its own errors */ }
         Scheduler.Finish(job);
         Jobs.Remove(job);
+        _finished++;
+        _failed |= job.HasErrors;
+        ResetWhenEmpty();
         job.Done.TrySetResult(true);
         job.Busy?.Dispose();
         Changed?.Invoke();

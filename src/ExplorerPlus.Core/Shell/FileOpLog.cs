@@ -36,6 +36,11 @@ public sealed class FileOpLog : IFileOperationProgressSink
         get { lock (_failures) return _failures.ToList(); }
     }
 
+    public bool HasFailures
+    {
+        get { lock (_failures) return _failures.Count > 0; }
+    }
+
     // Success codes that still mean "this item is now where the log says, and wasn't there before".
     private const int DontProcessChildren = 0x00270008; // a rename or whole-folder move/copy
     private const int KeepBoth = 0x0027000C;

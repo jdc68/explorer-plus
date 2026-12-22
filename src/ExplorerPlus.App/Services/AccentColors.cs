@@ -44,11 +44,38 @@ public static class AccentColors
             (SystemColors.AccentColorKey, accent),
             (SystemColors.AccentColorLight1Key, FromHsv(h, s * 0.90, Math.Min(1, v + 0.20))),
             (SystemColors.AccentColorLight2Key, FromHsv(h, s * 0.70, Math.Min(1, v + 0.35))),
-            (SystemColors.AccentColorLight3Key, FromHsv(h, s * 0.40, Math.Min(1, v + 0.40))),
+            (SystemColors.AccentColorLight3Key, Readable(h, s * 0.40, Math.Min(1, v + 0.40), DarkRow)),
             (SystemColors.AccentColorDark1Key, FromHsv(h, s, v * 0.88)),
-            (SystemColors.AccentColorDark2Key, FromHsv(h, s, v * 0.72)),
-            (SystemColors.AccentColorDark3Key, FromHsv(h, s, v * 0.52)),
+            (SystemColors.AccentColorDark2Key, Readable(h, s, v * 0.72, LightRow)),
+            (SystemColors.AccentColorDark3Key, Readable(h, s, v * 0.52, LightRow)),
         ];
+    }
+
+    // the theme writes text in these three; a selected row is the hardest background they get
+    public const double TextContrast = 4.5;
+    public static readonly Color DarkRow = Color.FromRgb(0x2D, 0x2D, 0x2D);
+    public static readonly Color LightRow = Color.FromRgb(0xEA, 0xEA, 0xEA);
+
+    private static Color Readable(double h, double s, double v, Color background)
+    {
+        var lighter = background == DarkRow;
+        var color = FromHsv(h, s, v);
+        while (Contrast(color, background) < TextContrast)
+        {
+            if (!lighter) v = Math.Max(0, v - 0.01);
+            else if (v < 1) v = Math.Min(1, v + 0.01);
+            else s = Math.Max(0, s - 0.01);
+            color = FromHsv(h, s, v);
+        }
+        return color;
+    }
+
+    public static double Contrast(Color a, Color b)
+    {
+        static double Channel(byte c) => c <= 10 ? c / 255.0 / 12.92 : Math.Pow((c / 255.0 + 0.055) / 1.055, 2.4);
+        static double Luminance(Color c) => 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
+        var (x, y) = (Luminance(a), Luminance(b));
+        return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
     }
 
     // The theme's brushes read their colours once while the theme dictionary loads, so a change only shows after the

@@ -830,13 +830,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     watch?.Cancel();
                 }))
                 {
+                    var verifying = false;
+                    var dispatcher = Dispatcher.CurrentDispatcher;
+                    log.Progress += p => dispatcher.BeginInvoke(() =>
+                        job.Report(verifying ? 0.5 + p / 2 : watch is { Verify: true } ? p / 2 : p, log.HasFailures));
                     result = move
                         ? await FileOperations.MoveAsync(sources, destination, owner, log)
                         : await FileOperations.CopyAsync(sources, destination, owner, renameOnCollision: sameFolder, log: log,
                             progress: watch?.Progress, cancel: watch?.Token ?? default);
                     // A cancelled transfer may still have done part of the work; that part is undoable too.
                     UndoService.PushFrom(log, move ? FileOpKind.Move : FileOpKind.Copy, move ? "Move" : "Copy");
-                    if (watch is { Verify: true } && !job.QuitToken.IsCancellationRequested) await VerifyAsync(log, watch, result);
+                    if (watch is { Verify: true } && !job.QuitToken.IsCancellationRequested)
+                    {
+                        verifying = true;
+                        await VerifyAsync(log, watch, result);
+                    }
                 }
                 if (result != FileOpResult.Succeeded)
                 {

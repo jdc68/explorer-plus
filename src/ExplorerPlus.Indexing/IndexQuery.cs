@@ -129,6 +129,63 @@ public sealed class IndexQuery
         return true;
     }
 
+    // where the words are in a name, for showing them; a word with a typo gives the part it stands for
+    public List<(int Start, int Length)> FindIn(string name)
+    {
+        var found = new List<(int, int)>();
+        foreach (var term in _nameTerms)
+        {
+            if (term.Negate) continue;
+            if (term.Wildcard) AddPieces(name, term.Text, found);
+            else if (!AddAll(name, term.Text, found) && term.Typos is not null && NearIn(name, term.Text) is { } near) found.Add(near);
+        }
+        foreach (var term in _pathTerms)
+        {
+            var last = term.Text[(term.Text.LastIndexOf('\\') + 1)..];
+            if (term.Negate || last.Length == 0) continue;
+            if (term.Wildcard) AddPieces(name, last, found);
+            else if (name.StartsWith(last, StringComparison.OrdinalIgnoreCase)) found.Add((0, last.Length));
+        }
+        return found;
+    }
+
+    private static bool AddAll(string name, string word, List<(int, int)> found)
+    {
+        var any = false;
+        for (var at = name.IndexOf(word, StringComparison.OrdinalIgnoreCase); at >= 0;
+             at = name.IndexOf(word, at + word.Length, StringComparison.OrdinalIgnoreCase))
+        {
+            found.Add((at, word.Length));
+            any = true;
+        }
+        return any;
+    }
+
+    private static void AddPieces(string name, string pattern, List<(int, int)> found)
+    {
+        var from = 0;
+        var pieces = pattern.Split('*', '?');
+        for (var i = 0; i < pieces.Length; i++)
+        {
+            var piece = pieces[i];
+            if (piece.Length == 0) continue;
+            // the last one ends the name, and may come earlier in it too
+            var at = i == pieces.Length - 1 && name.EndsWith(piece, StringComparison.OrdinalIgnoreCase) && name.Length - piece.Length >= from
+                ? name.Length - piece.Length : name.IndexOf(piece, from, StringComparison.OrdinalIgnoreCase);
+            if (at < 0) return;
+            found.Add((at, piece.Length));
+            from = at + piece.Length;
+        }
+    }
+
+    private static (int, int)? NearIn(string name, string word)
+    {
+        foreach (var length in new[] { word.Length, word.Length + 1, word.Length - 1 })
+            for (var i = 0; i + length <= name.Length; i++)
+                if (FuzzyMatch.WithinOneEdit(name.AsSpan(i, length), word)) return (i, length);
+        return null;
+    }
+
     private static int RankOf(ReadOnlySpan<char> name, string word)
     {
         if (!name.StartsWith(word, StringComparison.OrdinalIgnoreCase)) return 2;

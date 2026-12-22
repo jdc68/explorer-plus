@@ -181,14 +181,20 @@ public partial class MainWindow
         foreach (var p in new[] { _left, _right })
         {
             p.Host.BorderThickness = new Thickness(0, dual ? 2 : 0, 0, 0);
-            if (dual && ReferenceEquals(p, _active)) p.Host.SetResourceReference(Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
-            else p.Host.BorderBrush = Brushes.Transparent;
+            if (!dual || !ReferenceEquals(p, _active)) p.Host.BorderBrush = Brushes.Transparent;
         }
+        ColorActivePane();
         if (_active.AppliedMode is { } mode)
         {
             ViewDetailsButton.IsChecked = mode == ViewMode.Details;
             ViewIconsButton.IsChecked = mode == ViewMode.LargeIcons;
         }
+    }
+
+    private void ColorActivePane()
+    {
+        if (ViewModel.IsDualPane)
+            _active.Host.SetResourceReference(Border.BorderBrushProperty, IsActive ? "AccentFillColorDefaultBrush" : "ControlStrongFillColorDefaultBrush");
     }
 
     private void OnPanePreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -220,8 +226,15 @@ public partial class MainWindow
 
     private void UpdateTransfers()
     {
-        TransfersButton.Visibility = TransferQueue.Jobs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        TransfersHost.Visibility = TransferQueue.Jobs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         TransfersText.Text = TransferQueue.Summary;
+        UpdateTransferBar();
+    }
+
+    private void UpdateTransferBar()
+    {
+        TransfersBarScale.ScaleX = TransferQueue.Overall;
+        TransfersBar.SetResourceReference(Border.BackgroundProperty, TransferQueue.HasErrors ? "SystemFillColorCriticalBrush" : "AccentFillColorDefaultBrush");
     }
 
     private void OnTransfersClick(object sender, RoutedEventArgs e)

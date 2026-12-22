@@ -73,6 +73,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private bool _gitColumn;
     private IDisposable? _gitWatch;
     private int _gitVersion;
+    private bool _isDropTarget;
 
     public TabViewModel()
     {
@@ -100,6 +101,12 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     }
 
     public bool IsSplit => _partner is not null;
+
+    public bool IsDropTarget
+    {
+        get => _isDropTarget;
+        set => Set(ref _isDropTarget, value);
+    }
 
     public ShellLocation? Location
     {
@@ -210,6 +217,15 @@ public sealed class TabViewModel : ObservableObject, IDisposable
 
     /// <summary>What the list is filtered by (nothing on instant-search results, whose box holds the query).</summary>
     private string ListFilter => IsLiveSearch || IsContentQuery(_filterText) ? "" : _filterText;
+
+    private NameHighlight? _highlight;
+
+    /// <summary>What to mark in the names, in step with the rows shown.</summary>
+    public NameHighlight? Highlight
+    {
+        get => _highlight;
+        private set => Set(ref _highlight, value);
+    }
 
     // looks inside the files, so it never filters the names
     private bool IsContentQuery(string text) => ContentSearch.IsQuery(text) && ContentSearch.CanSearch(SearchScope);
@@ -891,6 +907,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         _sorted = sorted;
         _sortedKey = key;
 
+        Highlight = NameHighlight.Create(filter, _location);
         // rows that didn't move aren't rebuilt; group headers change only through a reset (I29)
         if (groupBy is not null) Items.ReplaceAll(result);
         else if (!Items.SequenceEqual(result)) Items.Update(result, SingleChangeLimit);

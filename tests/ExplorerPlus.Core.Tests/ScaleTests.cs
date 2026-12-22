@@ -67,6 +67,20 @@ public class ScaleTests
     }
 
     [Fact]
+    public void Accent_text_stays_readable_for_any_colour()
+    {
+        string[] odd = ["#000000", "#FFFFFF", "#FFFF00", "#00FF00", "#0000FF", "#000040", "#FF00FF", "#808080", "#101010", "#F0F0F0"];
+        foreach (var hex in AccentColors.Presets.Select(p => p.Hex).Concat(odd))
+        {
+            Assert.True(AccentColors.TryParse(hex, out var accent));
+            var shades = AccentColors.Shades(accent).ToDictionary(s => s.Key, s => s.Color);
+            Assert.True(AccentColors.Contrast(shades[SystemColors.AccentColorLight3Key], AccentColors.DarkRow) >= 4.5, $"{hex} on dark");
+            Assert.True(AccentColors.Contrast(shades[SystemColors.AccentColorDark2Key], AccentColors.LightRow) >= 4.5, $"{hex} on light");
+            Assert.True(AccentColors.Contrast(shades[SystemColors.AccentColorDark3Key], AccentColors.LightRow) >= 4.5, $"{hex} on light");
+        }
+    }
+
+    [Fact]
     public void Accent_resources_are_set_for_a_colour_and_removed_for_system()
     {
         var resources = new ResourceDictionary();

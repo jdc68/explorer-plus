@@ -782,3 +782,39 @@ I13 built (16 Nov 2026):
   - Checked: `ContentSearchTests` (the query, encodings, block borders, the cap, Office files, PDF and RTF through the helper), 57 of 58 real PDFs and both real `.doc` files read, and a dev build with a typed search (rows and the count moving while it reads, clearing the box back to the folder). `perf.ps1` wasn't run.
   - Not tried by hand: see "Search inside files" in PLAN.md's open checks.
   - Follow-up (0.1.88, 22 Dec 2026), from the user's report: `content:` text typed over the results of an earlier search (any kind) only filtered them by name, so the list went empty until Enter. It now starts by itself after 0.8 s, as in a folder, and the old results stay until then. Clearing the box or Esc goes back to the earlier results (a content search runs again). The report also said Enter did nothing; replaying it with real keys, on `C:\` and on a small folder, always started the search. Checked: `ContentSearchTabTests`.
+- **I66. Toggles show their state in the accent** (22 Dec 2026, 0.1.89)
+  - Dual pane, Details, Large icons and Flat view show ON with the icon in `AccentTextFillColorPrimaryBrush` and no fill (`StatusToggle` in `App.xaml`). The text chips built on it (`RecentToggle`: Recent changes, Flat view kinds, Clean up) keep their neutral fill and plain text.
+  - Checked: a dev build in the dark theme with the system accent and in the light theme with an orange one.
+  - The Fluent `TreeViewItem` pill and the app's own `AccentFillColorDefaultBrush` are the same shade in both themes. Only the Fluent `ListBoxItem` differs (the plain accent at 40 or 60%).
+- **I69. Command palette: the selected row** (22 Dec 2026, 0.1.89)
+  - The selected row has `SubtleFillColorSecondary` and a 3 px accent pill on the left instead of the 60% accent fill, through an item style of its own in `PaletteList`. A hovered row gets the same fill without the pill, as in Details.
+  - Checked: the open palette in a dev build, dark and light.
+- **I71. Accent line on the active tab** (22 Dec 2026, 0.1.89)
+  - A 2 px accent line along the top of the active tab, following its rounded corners, grey (`ControlStrongFillColorDefault`) while the window is inactive (`TabItemStyle` in `MainWindow.xaml`).
+  - In dual pane it doesn't touch the active-pane line: the address and command bars are between them.
+  - Checked: a dev build with two tabs and a split tab, dark, light and inactive.
+- **I67. One drop-target highlight everywhere** (22 Dec 2026, 0.1.89)
+  - Sidebar rows and tabs get the 1 px accent border and the `SubtleFillColorTertiary` fill that list rows and address bar segments had. On these, as on the address bar, it shows only where the drop would be taken.
+  - The Fluent `TreeViewItem` template has no border to colour, so `Views/DropMark` puts one into its row while the item is a target; a test guards the template's part names.
+  - A drag over the empty part of a list used the tab as its key, which would have lit the tab in the strip; its key is now the folder shown.
+  - Left out: filling the border during the 700 ms hold of I58 (the spec only suggested it).
+  - Checked: a real drag in a dev build over a tab, a sidebar row, a folder row, an address bar segment and empty space, then Esc: one highlight at a time and none left. `ViewTests`.
+- **I70. Overall progress of copies** (22 Dec 2026, 0.1.89)
+  - A 2 px bar under the Transfers button in the status bar while anything runs or waits. It shows the whole queue: every job since the queue was last empty counts the same, finished ones as done (`TransferQueue.Overall`). Sizes aren't known for waiting jobs, so it isn't weighted by them.
+  - It uses the same reports as the taskbar progress, so moves and copies made by the shell move it too. A verified copy is half copying, half verifying, and a job's share never goes back.
+  - It turns `SystemFillColorCritical` when an item of any job failed, until the queue is empty.
+  - Not built: the paused colour. Explorer+'s own copies can't be paused, and nothing tells us when a copy is paused in Windows' progress window.
+  - Checked: `TransferProgressTests` (two jobs in line, an error, the reset) and a real 5 GB copy to the other pane in a dev build: the bar filled and went away.
+- **I72. Small accent fixes** (22 Dec 2026, 0.1.89)
+  - The active-pane line in dual pane turns grey while the window is inactive, like the line on the active tab.
+  - A custom accent: the three shades the theme writes text in (`AccentColorLight3`, `Dark2`, `Dark3`) are moved until they have a contrast of 4.5:1 on a selected row (`AccentColors.Readable`), which is harder than the plain background. The other shades and the system accent stay as they are.
+  - The sort arrow is in the accent; for screen readers the header keeps its text.
+  - Checked: `ScaleTests` (every preset and ten odd colours, black, white and pure yellow among them) and dev builds: inactive in the dark theme, yellow in the light one, nearly black blue in the dark one.
+  - Finding: fills (the lines, pills and folder icons) keep the picked colour, so a nearly black accent stays hard to see there in the dark theme.
+- **I68. Matched letters in filter and search results** (22 Dec 2026, 0.1.89)
+  - In every view the letters of a name that match are in `AccentTextFillColorPrimaryBrush` and SemiBold. The filter marks every place its text occurs; an instant search marks each word, the fixed parts of a wildcard and the last part of a path word. Windows Search and `content:` mark only the words that are about names.
+  - A word found through a typo (I46) marks the part it stands for: "reprot" marks "report". The matcher returned no positions, so `IndexQuery.FindIn` finds them, for the rows on screen only.
+  - How: `Core/Shell/NameHighlight` finds the ranges; `TabViewModel.Highlight` changes together with the rows; the lists pass it down as an inherited property and `Views/NameBlock`, a `TextBlock`, builds its inlines. Without a filter or a search it is a plain text, as before.
+  - Finding: a `TextBlock`'s `Text` already equals its marked inlines, so setting the same name again changes nothing; the inlines have to be cleared first.
+  - Measured (`EXPLORERPLUS_PERF_MODE=filter`, 10,000 files, old and new build in turn, three runs each): the UI is busy 43–46 ms a keystroke before and 47–53 ms after; refining a filter 53–60 and 58–62 ms. The full `perf.ps1` wasn't run.
+  - Checked: `NameHighlightTests`, and a dev build with a filter, a typo search and clearing it, in Details and Large icons, dark and light. The whole suite, in parts side by side: 514 of 517, and the three that failed (`SearchDeleteTests`, `FastRecycleTests`, `ShellNotifyTests`, one each, the same as in I75) passed on their own.

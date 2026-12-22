@@ -15,6 +15,7 @@ public abstract class SidebarItem : ObservableObject
 {
     private bool _isExpanded;
     private bool _isSelected;
+    private bool _isDropTarget;
     private int _iconIndex = -1;
 
     public string Name { get; protected set; } = "";
@@ -45,6 +46,12 @@ public abstract class SidebarItem : ObservableObject
     {
         get => _isSelected;
         set => Set(ref _isSelected, value);
+    }
+
+    public bool IsDropTarget
+    {
+        get => _isDropTarget;
+        set => Set(ref _isDropTarget, value);
     }
 
     protected virtual void OnExpanded() { }
