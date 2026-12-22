@@ -20,25 +20,52 @@ public sealed class CopyWatch : ObservableObject, IDisposable
     private string _detail = "";
     private bool _cancelling;
     private bool _ended;
+    private bool _shown;
+    private bool _verifying;
+    private string _title;
+    private bool _verify;
+    private readonly string _verifyTitle;
 
     // UI thread only; show is called once the copy has run for a while
-    public CopyWatch(TransferJob job, string what, string destination, Action<CopyWatch> show)
+    public CopyWatch(TransferJob job, string what, string destination, bool verify, Action<CopyWatch> show)
     {
         _job = job;
         _show = show;
-        Title = $"Copying {what} to {destination}";
+        _title = $"Copying {what} to {destination}";
+        _verifyTitle = $"Verifying {what} in {destination}";
+        _verify = verify;
         Progress = new Progress<CopyProgress>(OnReport);
+        VerifyProgress = new Progress<CopyProgress>(OnVerifyReport);
         _timer = new DispatcherTimer { Interval = ShowAfter };
         _timer.Tick += (_, _) =>
         {
             _timer.Stop();
-            if (!_ended) _show(this);
+            if (_ended || _shown) return;
+            _shown = true;
+            _show(this);
         };
     }
 
-    public string Title { get; }
+    public string Title
+    {
+        get => _title;
+        private set => Set(ref _title, value);
+    }
+
+    public string Caption => _verifying ? "Verifying" : "Copying";
+
+    // the check box in the progress window, for this copy only
+    public bool Verify
+    {
+        get => _verify;
+        set => Set(ref _verify, value);
+    }
+
+    public bool CanChooseVerify => !_verifying;
 
     public IProgress<CopyProgress> Progress { get; }
+
+    public IProgress<CopyProgress> VerifyProgress { get; }
 
     public CancellationToken Token => _cts.Token;
 
@@ -70,9 +97,33 @@ public sealed class CopyWatch : ObservableObject, IDisposable
         _cts.Cancel();
     }
 
-    private void OnReport(CopyProgress p)
+    // the window stays up, or comes back when the shell finished the copy
+    public void BeginVerify()
+    {
+        _verifying = true;
+        _ended = false;
+        _samples.Clear();
+        _clock.Restart();
+        _job.Stop = Cancel;
+        _job.Title = _verifyTitle;
+        Title = _verifyTitle;
+        Fraction = 0;
+        Detail = "";
+        OnPropertyChanged(nameof(Caption));
+        OnPropertyChanged(nameof(CanChooseVerify));
+        if (!_shown) _timer.Start();
+    }
+
+    private void OnVerifyReport(CopyProgress p)
     {
         if (_ended) return;
+        Fraction = p.Fraction;
+        if (!_cancelling) Detail = DetailOf(p, Speed(p.Bytes));
+    }
+
+    private void OnReport(CopyProgress p)
+    {
+        if (_ended || _verifying) return;
         if (!_clock.IsRunning)
         {
             _clock.Start();
@@ -81,7 +132,7 @@ public sealed class CopyWatch : ObservableObject, IDisposable
         }
         if (p.Finished)
         {
-            End();
+            if (!p.All || !Verify) End();
             return;
         }
         Fraction = p.Fraction;
@@ -111,6 +162,7 @@ public sealed class CopyWatch : ObservableObject, IDisposable
     {
         if (_ended) return;
         _ended = true;
+        _shown = false;
         _timer.Stop();
         _job.Stop = null;
         Ended?.Invoke();

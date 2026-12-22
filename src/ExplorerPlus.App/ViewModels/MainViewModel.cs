@@ -234,6 +234,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     // our own copy has run for a while; the window shows its progress
     public event Action<CopyWatch>? CopyShown;
 
+    // a verified copy doesn't match its original
+    public event Action<VerifyResult>? VerifyFailed;
+
     private async Task ReportInUseAsync(FileOpLog log, FileOpKind kind, Func<Task>? retry)
     {
         var paths = FileLocks.PathsToCheck(log.Failures);
@@ -820,18 +823,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 var owner = User32.IsWindow(Hwnd) ? Hwnd : IntPtr.Zero;
                 var (log, progress) = TrackedLog();
                 using (progress)
-                using (var watch = move ? null : new CopyWatch(job, what, destinationName, w => CopyShown?.Invoke(w)))
+                using (var watch = move ? null : new CopyWatch(job, what, destinationName, AppSettings.Current.VerifyCopies, w => CopyShown?.Invoke(w)))
                 using (job.QuitToken.Register(() =>
                 {
                     log.Stop();
                     watch?.Cancel();
                 }))
+                {
                     result = move
                         ? await FileOperations.MoveAsync(sources, destination, owner, log)
                         : await FileOperations.CopyAsync(sources, destination, owner, renameOnCollision: sameFolder, log: log,
                             progress: watch?.Progress, cancel: watch?.Token ?? default);
-                // A cancelled transfer may still have done part of the work; that part is undoable too.
-                UndoService.PushFrom(log, move ? FileOpKind.Move : FileOpKind.Copy, move ? "Move" : "Copy");
+                    // A cancelled transfer may still have done part of the work; that part is undoable too.
+                    UndoService.PushFrom(log, move ? FileOpKind.Move : FileOpKind.Copy, move ? "Move" : "Copy");
+                    if (watch is { Verify: true } && !job.QuitToken.IsCancellationRequested) await VerifyAsync(log, watch, result);
+                }
                 if (result != FileOpResult.Succeeded)
                 {
                     var failed = log.Failures;
@@ -847,6 +853,25 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             catch (Exception ex) { ShowNotice(ex.Message); }
         }, move ? BusyOperation.Move : BusyOperation.Copy);
         return ran ? result : null;
+    }
+
+    private async Task VerifyAsync(FileOpLog log, CopyWatch watch, FileOpResult copied)
+    {
+        if (copied == FileOpResult.Cancelled)
+        {
+            if (log.Entries.Count > 0) ShowNotice("The copy was cancelled, so it wasn't verified.");
+            return;
+        }
+        if (log.Entries.Count == 0) return;
+        watch.BeginVerify();
+        try
+        {
+            var verified = await CopyVerify.RunAsync(log, watch.VerifyProgress, watch.Token);
+            if (verified.Failures.Count > 0) VerifyFailed?.Invoke(verified);
+            else ShowNotice(verified.Summary);
+        }
+        catch (OperationCanceledException) { ShowNotice("Verifying was cancelled. The copied files are kept."); }
+        catch (Exception ex) { ShowNotice($"Couldn't verify the copy: {ex.Message}"); }
     }
 
     /// <summary>Alt+F5 / Alt+F6 in dual pane: copies or moves the selection into the folder shown in the other pane.</summary>

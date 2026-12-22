@@ -8,7 +8,8 @@ public enum FileOpKind { Rename, Move, Copy, Delete, New }
 /// <param name="Source">Path of the item before the operation (null for new items).</param>
 /// <param name="Result">Path of the item afterwards (null when deleted).</param>
 /// <param name="RecycledItem">For a delete that went to the Recycle Bin: the item inside the bin.</param>
-public sealed record FileOpEntry(FileOpKind Kind, string? Source, string? Result, Pidl? RecycledItem = null);
+/// <param name="WholeTree">A folder whose contents have no entries of their own.</param>
+public sealed record FileOpEntry(FileOpKind Kind, string? Source, string? Result, Pidl? RecycledItem = null, bool WholeTree = false);
 
 // Destination is where a copy, move or rename was going, which may be what was held open (a replace)
 public sealed record FileOpFailure(FileOpKind Kind, string? Source, string? Destination, int HResult);
@@ -85,7 +86,7 @@ public sealed class FileOpLog : IFileOperationProgressSink
 
     internal void RecordCopy(string source, string result)
     {
-        lock (_entries) _entries.Add(new FileOpEntry(FileOpKind.Copy, source, result));
+        lock (_entries) _entries.Add(new FileOpEntry(FileOpKind.Copy, source, result, WholeTree: true));
     }
 
     internal void RecordDelete(string source, Pidl? recycled)
@@ -143,7 +144,7 @@ public sealed class FileOpLog : IFileOperationProgressSink
     public int PostCopyItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName, int hrCopy, IShellItem? psiNewlyCreated)
     {
         var source = PathOf(psiItem);
-        Add(hrCopy, new FileOpEntry(FileOpKind.Copy, source, PathOf(psiNewlyCreated)));
+        Add(hrCopy, new FileOpEntry(FileOpKind.Copy, source, PathOf(psiNewlyCreated), WholeTree: hrCopy == DontProcessChildren));
         Fail(hrCopy, FileOpKind.Copy, source, Target(psiDestinationFolder, pszNewName, source));
         return 0;
     }

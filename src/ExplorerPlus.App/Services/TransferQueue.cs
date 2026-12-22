@@ -18,7 +18,7 @@ public sealed class TransferJob : ObservableObject
         Work = work;
     }
 
-    public string Title { get; }
+    public string Title { get; internal set; }
 
     /// <summary>Where the items go, for the transfers list.</summary>
     public string Detail { get; }

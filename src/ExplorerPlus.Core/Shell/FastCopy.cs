@@ -5,8 +5,8 @@ using ExplorerPlus.Interop;
 
 namespace ExplorerPlus.Core.Shell;
 
-// Finished is the last report of the fast path, which may hand the rest to the shell after it
-public sealed record CopyProgress(long Bytes, long TotalBytes, int Files, int TotalFiles, bool Finished = false)
+// Finished is the last report of the fast path, which may hand the rest to the shell after it; All means nothing is left for the shell
+public sealed record CopyProgress(long Bytes, long TotalBytes, int Files, int TotalFiles, bool Finished = false, bool All = false)
 {
     public double Fraction => TotalBytes > 0 ? Math.Min(1, (double)Bytes / TotalBytes) : TotalFiles > 0 ? (double)Files / TotalFiles : 1;
 }
@@ -28,7 +28,7 @@ internal static class FastCopy
         if (plan.Count == 0) return new FastCopyResult([], shell, false);
         if (cancel.IsCancellationRequested) return new FastCopyResult([], [], true);
 
-        using var copier = new Copier(plan, Path.GetFullPath(destination), progress, log);
+        using var copier = new Copier(plan, Path.GetFullPath(destination), progress, log, shell.Count == 0);
         copier.Run(cancel);
 
         var copied = new List<int>();
@@ -181,14 +181,16 @@ internal static class FastCopy
         private readonly IProgress<CopyProgress>? _progress;
         private readonly FileOpLog? _log;
         private readonly long _totalBytes;
+        private readonly bool _all;
         private readonly int* _stop = (int*)NativeMemory.AllocZeroed(sizeof(int));
         private long _bytes;
         private int _files;
         private int _next;
         private volatile bool _cancelled, _failed;
 
-        public Copier(List<Item> plan, string destination, IProgress<CopyProgress>? progress, FileOpLog? log)
+        public Copier(List<Item> plan, string destination, IProgress<CopyProgress>? progress, FileOpLog? log, bool all)
         {
+            _all = all;
             _plan = plan;
             _jobs = plan.SelectMany(i => i.Files).ToList();
             _totalBytes = _jobs.Sum(j => j.Size);
@@ -233,7 +235,7 @@ internal static class FastCopy
 
         private void Report(bool finished = false)
         {
-            var now = new CopyProgress(Interlocked.Read(ref _bytes), _totalBytes, Volatile.Read(ref _files), _jobs.Count, finished);
+            var now = new CopyProgress(Interlocked.Read(ref _bytes), _totalBytes, Volatile.Read(ref _files), _jobs.Count, finished, finished && _all && !Halted);
             _progress?.Report(now);
             _log?.ReportProgress(now.Fraction);
         }

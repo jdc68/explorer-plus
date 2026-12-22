@@ -161,6 +161,8 @@
                 <StackPanel>
                     <CheckBox Content="Queue copies and moves" IsChecked="{Binding QueueTransfers}" Margin="0" />
                     <TextBlock Text="Pastes, drops between Explorer+ panes and windows, and copies to the other pane run one at a time. Drops from other apps are handled by Windows right away." Style="{StaticResource Hint}" />
+                    <CheckBox Content="Verify copies" IsChecked="{Binding VerifyCopies}" />
+                    <TextBlock Text="After a copy, reads the new files back from the disk and compares them with the originals. This takes at least as long as the copy itself, longer on a hard disk or with many small files. Moves and drops from other apps aren't verified." Style="{StaticResource Hint}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource Card}">

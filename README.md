@@ -29,7 +29,7 @@ To run from source instead: `dotnet run --project src/ExplorerPlus.App`.
 - **Quick Look**: `Space` previews the selected file. There is also a preview pane (`Alt+P`) and a details pane (`Alt+Shift+P`).
 - **Batch rename** with find and replace, regex, numbering and a live preview. One `Ctrl+Z` undoes the whole batch.
 - **Undo and redo** for rename, new, copy, move and delete.
-- **Transfer queue**: copies and moves run one at a time, with Windows' own progress and conflict dialogs.
+- **Transfer queue**: copies and moves run one at a time, with Windows' own progress and conflict dialogs. Copies can be verified against the originals afterwards (off by default).
 - **Archives**: compress to ZIP, 7z or TAR.GZ, and extract here.
 - **Tags**, a **Git status** column (shown by itself inside repositories, and kept up to date after `git add`, `commit` and `checkout`), a **duplicate finder** and **folder compare and sync**.
 - **Clean context menus**: Copilot, Clipchamp, "Give access to" and similar entries are hidden. Hold `Shift` while right-clicking for the full menu. The list is editable in Settings.

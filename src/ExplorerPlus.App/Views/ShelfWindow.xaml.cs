@@ -374,7 +374,7 @@ public partial class ShelfWindow : Window
 
     private void OnListDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (List.SelectedItem is ShelfItem item) _ = ShowInFolderAsync(item);
+        if (List.SelectedItem is ShelfItem item) _ = ShowInFolderAsync(item.Path);
     }
 
     private void OnListKeyDown(object sender, KeyEventArgs e)
@@ -392,22 +392,22 @@ public partial class ShelfWindow : Window
         var selected = List.SelectedItems.Cast<ShelfItem>().ToList();
         if (selected.Count == 0) return;
         var menu = new ContextMenu { PlacementTarget = List, Placement = PlacementMode.MousePoint };
-        menu.Items.Add(Item("Show in folder", selected.Count == 1, () => _ = ShowInFolderAsync(selected[0])));
+        menu.Items.Add(Item("Show in folder", selected.Count == 1, () => _ = ShowInFolderAsync(selected[0].Path)));
         menu.Items.Add(Item("Remove from the shelf", true, () => Remove(selected)));
         menu.IsOpen = true;
     }
 
-    private static async Task ShowInFolderAsync(ShelfItem item)
+    internal static async Task ShowInFolderAsync(string path)
     {
-        if (Path.GetDirectoryName(item.Path) is not { } parent) return;
+        if (Path.GetDirectoryName(path) is not { } parent) return;
         var main = LastMain is { IsLoaded: true } ? LastMain : App.MainWindows.LastOrDefault(w => w.IsLoaded);
         if (main is null)
         {
-            var window = new MainWindow([parent], item.Path);
+            var window = new MainWindow([parent], path);
             window.Show();
             return;
         }
         main.BringToFront();
-        await main.ViewModel.OpenTabAsync(parent, selectPath: item.Path);
+        await main.ViewModel.OpenTabAsync(parent, selectPath: path);
     }
 }

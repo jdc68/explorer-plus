@@ -47,6 +47,7 @@ public partial class MainWindow : Window
         ViewModel = new MainViewModel(() => _hwnd);
         ViewModel.InUseFound += OnInUseFound;
         ViewModel.CopyShown += watch => CopyProgressWindow.Open(this, watch);
+        ViewModel.VerifyFailed += result => VerifyWindow.Open(this, result);
         ViewModel.ConfirmPermanentDelete = ConfirmPermanentDeleteAsync;
         DataContext = ViewModel;
         InitPane();
@@ -239,6 +240,7 @@ public partial class MainWindow : Window
     {
         // an owned window closes with its owner, and closing a copy's progress window cancels the copy
         foreach (var copy in OwnedWindows.OfType<CopyProgressWindow>().ToList()) copy.Release();
+        foreach (var report in OwnedWindows.OfType<VerifyWindow>().ToList()) report.Release();
         var p = AppSettings.Current.Window;
         var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
         p.Left = bounds.Left;

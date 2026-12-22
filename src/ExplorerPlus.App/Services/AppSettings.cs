@@ -110,6 +110,8 @@ public sealed class AppSettings
     /// <summary>Run copies and moves one after another (the transfer queue) instead of all at once.</summary>
     public bool QueueTransfers { get; set; } = true;
 
+    public bool VerifyCopies { get; set; }
+
     public bool SmoothScrolling { get; set; } = true;
 
     // percent, 0 is off
