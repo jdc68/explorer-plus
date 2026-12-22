@@ -32,7 +32,7 @@ internal static class ServiceRunner
         Worker? worker = null;
         try
         {
-            worker = Worker.Start();
+            worker = Worker.Start(Log.SnapshotFolder());
             SetState(ServiceNative.SERVICE_RUNNING, ServiceNative.SERVICE_ACCEPT_STOP | ServiceNative.SERVICE_ACCEPT_SHUTDOWN);
             Stop.Wait();
             SetState(ServiceNative.SERVICE_STOP_PENDING, 0);
@@ -68,7 +68,7 @@ internal static class ServiceRunner
     {
         _status.CurrentState = state;
         _status.ControlsAccepted = accepted;
-        _status.WaitHint = state is ServiceNative.SERVICE_START_PENDING or ServiceNative.SERVICE_STOP_PENDING ? 10_000u : 0;
+        _status.WaitHint = state is ServiceNative.SERVICE_START_PENDING or ServiceNative.SERVICE_STOP_PENDING ? 20_000u : 0;
         _status.CheckPoint = _status.WaitHint == 0 ? 0 : _status.CheckPoint + 1;
         ServiceNative.SetServiceStatus(_statusHandle, ref _status);
     }

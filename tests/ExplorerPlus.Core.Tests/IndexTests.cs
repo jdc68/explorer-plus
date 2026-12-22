@@ -629,6 +629,83 @@ public class IndexTests
         Assert.Equal(-1, sizes[42]);
     }
 
+    [Fact]
+    public void One_pass_over_the_mft_takes_names_and_attributes()
+    {
+        var index = new VolumeIndex(@"C:\", RootRef, 1, capacity: 64);
+        var sizes = new long[64];
+        var modified = new long[64];
+        var created = new long[64];
+        void Parse(int number, byte[] record) => MftReader.ParseRecord(record, number, sizes, modified, created, index);
+
+        Parse(30, FileRecord(0, StandardInformation(5, 6, attributes: Hidden | 0x10040000), FileName(RootRef, "Folder", 3)).With(sequence: 4, folder: true));
+        Parse(31, FileRecord(0, StandardInformation(7), FileName(Ref(30, 4), "LONGNA~1.TXT", 2), FileName(Ref(30, 4), "Long name.txt", 1), ResidentData(9)).With(sequence: 2));
+        // the name of record 33 sits in an extension record that comes first
+        Parse(32, FileRecord(Ref(33, 8), FileName(Ref(30, 4), "папка \ud800.txt", 1)));
+        Parse(33, FileRecord(0, StandardInformation(8), NonResidentData(1000, [0])).With(sequence: 8));
+        Parse(34, FileRecord(Ref(35, 1), FileName(Ref(30, 4), "no base.txt", 1)));
+        index.FinishScan();
+        index.ApplySizes(sizes, modified, created);
+
+        Assert.Equal(3, index.Count);
+        Assert.Equal([@"C:\Folder\Long name.txt", "C:\\Folder\\папка \ud800.txt"], Find(index, "txt").Order(StringComparer.Ordinal));
+        Assert.Equal(1009, index.FolderSize(Ref(30, 4)));
+        Assert.Equal(Dir | Hidden, index.Search(IndexQuery.Parse("folder"), new IndexSearchOptions(), null, 5).Hits.Single().Attributes);
+        Assert.Equal(Normal, index.Search(IndexQuery.Parse("long"), new IndexSearchOptions(), null, 5).Hits.Single().Attributes);
+        Assert.NotNull(index.Find(Ref(33, 8)));
+    }
+
+    [Fact]
+    public void Saved_index_comes_back_whole_and_a_damaged_one_does_not()
+    {
+        var folder = Directory.CreateTempSubdirectory("ExplorerPlusIndex").FullName;
+        try
+        {
+            var file = Path.Combine(folder, "volume.idx");
+            var index = WithSizes((modified, created) => (modified[23], created[24]) = (500, 600));
+            index.EnterWrite();
+            index.Upsert(Ref(60), Ref(22), "Отчёт \ud83d\ude00.pdf", Normal);
+            index.Upsert(Ref(61), Ref(22), "résumé.pdf", Normal);
+            index.Remove(Ref(33));
+            index.ExitWrite();
+            index.Save(file, 77, 1234);
+
+            var loaded = VolumeIndex.Load(file, @"D:\", RootRef, 1234, out var journal, out var usn)!; // the drive letter may have changed
+            Assert.Equal((77UL, 1234L, index.Count, true), (journal, usn, loaded.Count, loaded.HasSizes));
+            Assert.Equal(index.Search(IndexQuery.Parse("*"), new IndexSearchOptions(true, true), null, 100).Hits.Select(h => h with { Path = "D" + h.Path[1..] }),
+                loaded.Search(IndexQuery.Parse("*"), new IndexSearchOptions(true, true), null, 100).Hits);
+            Assert.Contains("D:\\Users\\denis\\Documents\\Отчёт \ud83d\ude00.pdf", Find(loaded, "отчёт"));
+
+            // it goes on like the original
+            loaded.EnterWrite();
+            loaded.Upsert(Ref(5000), Ref(22), "later.txt", Normal);
+            loaded.SetFileInfo(Ref(5000), 10, 1, 1);
+            loaded.ExitWrite();
+            Assert.Equal(160, loaded.FolderSize(Ref(22)));
+
+            Assert.Null(VolumeIndex.Load(file, @"C:\", RootRef, 999, out _, out _)); // another volume
+            Assert.Null(VolumeIndex.Load(file + "x", @"C:\", RootRef, 1234, out _, out _));
+            var bytes = File.ReadAllBytes(file);
+            File.WriteAllBytes(file, bytes[..^20]);
+            Assert.ThrowsAny<Exception>(() => VolumeIndex.Load(file, @"C:\", RootRef, 1234, out _, out _));
+            bytes[bytes.Length / 2] ^= 0x10;
+            File.WriteAllBytes(file, bytes);
+            Assert.ThrowsAny<Exception>(() => VolumeIndex.Load(file, @"C:\", RootRef, 1234, out _, out _));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    private static byte[] FileName(ulong parent, string name, byte space)
+    {
+        var a = Attribute(0x30, (0x18 + 0x42 + name.Length * 2 + 7) & ~7, false);
+        BitConverter.TryWriteBytes(a.AsSpan(0x14), (ushort)0x18);
+        BitConverter.TryWriteBytes(a.AsSpan(0x18), parent);
+        a[0x18 + 0x40] = (byte)name.Length;
+        a[0x18 + 0x41] = space;
+        global::System.Runtime.InteropServices.MemoryMarshal.AsBytes(name.AsSpan()).CopyTo(a.AsSpan(0x18 + 0x42));
+        return a;
+    }
+
     private static byte[] FileRecord(ulong baseRef, params byte[][] attributes)
     {
         var r = new byte[1024];
@@ -664,13 +741,14 @@ public class IndexTests
         return a;
     }
 
-    private static byte[] StandardInformation(long modified, long created = 0)
+    private static byte[] StandardInformation(long modified, long created = 0, uint attributes = 0)
     {
         var a = Attribute(0x10, 0x60, false);
         BitConverter.TryWriteBytes(a.AsSpan(0x10), 0x48);
         BitConverter.TryWriteBytes(a.AsSpan(0x14), (ushort)0x18);
         BitConverter.TryWriteBytes(a.AsSpan(0x18), created);
         BitConverter.TryWriteBytes(a.AsSpan(0x18 + 8), modified);
+        BitConverter.TryWriteBytes(a.AsSpan(0x18 + 0x20), attributes);
         return a;
     }
 
@@ -690,5 +768,15 @@ public class IndexTests
         BitConverter.TryWriteBytes(a.AsSpan(0x30), size);
         runs.CopyTo(a, 0x40);
         return a;
+    }
+}
+
+file static class RecordExtensions
+{
+    public static byte[] With(this byte[] record, ushort sequence, bool folder = false)
+    {
+        BitConverter.TryWriteBytes(record.AsSpan(0x10), sequence);
+        if (folder) record[0x16] |= 2;
+        return record;
     }
 }

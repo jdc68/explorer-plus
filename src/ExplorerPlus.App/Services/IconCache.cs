@@ -10,6 +10,8 @@ public static class IconCache
 {
     private static readonly Dictionary<(int Index, int List), ImageSource?> Cache = [];
     private static readonly Dictionary<int, IntPtr> Lists = [];
+    private const int MaxJumbo = 100; // 256 KB each, and every program has its own
+    private static int _jumbo;
 
     /// <summary>Small (16 px) icon from the system image list.</summary>
     public static ImageSource? Get(int index) => Get(index, 16);
@@ -40,6 +42,11 @@ public static class IconCache
                 image = bmp;
             }
             finally { User32.DestroyIcon(hicon); }
+        }
+        if (list == SHIL.JUMBO && ++_jumbo > MaxJumbo)
+        {
+            foreach (var key in Cache.Keys.Where(k => k.List == SHIL.JUMBO).ToList()) Cache.Remove(key);
+            _jumbo = 1;
         }
         Cache[(index, list)] = image;
         return image;

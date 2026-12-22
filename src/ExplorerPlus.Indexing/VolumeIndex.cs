@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace ExplorerPlus.Indexing;
 
@@ -15,16 +17,17 @@ public enum CleanupKind : byte { Largest = 1, Old = 2, Empty = 3 }
 /// <summary>
 /// Every file and folder name on one NTFS volume, kept in flat arrays indexed by MFT record number (the low 48 bits
 /// of a file reference number): parent record, sequence number, attributes, and the name as a slice of one big
-/// character pool. About 20 bytes plus the name per item, and no object per item. Searches take a read lock and
+/// byte pool. About 40 bytes plus the name per item, and no object per item. Searches take a read lock and
 /// run in parallel; journal updates take the write lock.
 /// </summary>
-public sealed class VolumeIndex
+public sealed partial class VolumeIndex
 {
     public const uint DirectoryAttribute = 0x10;
     private const uint Hidden = 0x2, System = 0x4, ReparsePoint = 0x400;
     private const int Absent = -2, Top = -1;
     private const int MaxDepth = 512;
     private const int ChunkSize = 1 << 15;
+    private const int MaxName = 255;
 
     /// <summary>Records below this are NTFS metadata ($MFT, $LogFile, $Extend, ...), never listed.</summary>
     private const int FirstUserRecord = 16;
@@ -33,21 +36,24 @@ public sealed class VolumeIndex
     private int[] _parent;
     private ushort[] _sequence;
     private uint[] _attributes;
-    private int[] _nameStart;
+    private int[] _nameStart; // one byte per character there, or ~start for a name that needs two
     private byte[] _nameLength;
     private long[] _size; // a file's own size; a folder's total of everything below it
     private long[] _modified;
     private long[] _created;
-    private char[] _names;
+    private byte[] _names;
     private int _namesUsed;
     private int _namesWasted;
     private int _count;
+    private readonly ulong _rootReference;
 
     /// <param name="root">The drive's root path, such as <c>C:\</c>.</param>
     /// <param name="rootReference">File reference number of the root folder.</param>
     /// <param name="capacity">Expected number of MFT records (grows as needed).</param>
-    public VolumeIndex(string root, ulong rootReference, uint serialNumber, int capacity = 1 << 16)
+    /// <param name="nameCapacity">Expected bytes of names; 0 for a guess from <paramref name="capacity"/>.</param>
+    public VolumeIndex(string root, ulong rootReference, uint serialNumber, int capacity = 1 << 16, int nameCapacity = 0)
     {
+        _rootReference = rootReference;
         Root = root.EndsWith('\\') ? root : root + "\\";
         SerialNumber = serialNumber;
         RootRecord = Record(rootReference);
@@ -62,7 +68,7 @@ public sealed class VolumeIndex
         _size = new long[capacity];
         _modified = new long[capacity];
         _created = new long[capacity];
-        _names = new char[Math.Max(1024, capacity * 12)];
+        _names = new byte[nameCapacity > 0 ? nameCapacity : Math.Clamp(capacity * 20L, 1024, Array.MaxLength)];
         _parent[RootRecord] = Top;
         _sequence[RootRecord] = Sequence(rootReference);
         _attributes[RootRecord] = DirectoryAttribute;
@@ -78,7 +84,7 @@ public sealed class VolumeIndex
     public int Count => Volatile.Read(ref _count);
 
     /// <summary>Approximate memory the index holds, in bytes.</summary>
-    public long MemoryBytes => (long)_parent.Length * 39 + (long)_names.Length * 2;
+    public long MemoryBytes => (long)_parent.Length * 39 + _names.Length;
 
     public static int Record(ulong reference) => (int)Math.Min(reference & 0xFFFF_FFFF_FFFF, int.MaxValue);
     private static ushort Sequence(ulong reference) => (ushort)(reference >> 48);
@@ -95,7 +101,7 @@ public sealed class VolumeIndex
     public void Upsert(ulong reference, ulong parentReference, ReadOnlySpan<char> name, uint attributes)
     {
         var r = Record(reference);
-        if (r < FirstUserRecord || r == RootRecord || r == int.MaxValue || name.Length == 0 || name.Length > 255) return;
+        if (r < FirstUserRecord || r == RootRecord || r == int.MaxValue || name.Length == 0 || name.Length > MaxName) return;
         var parent = Record(parentReference);
         if (r >= _parent.Length) Grow(r + 1);
         var present = _parent[r] != Absent;
@@ -119,14 +125,14 @@ public sealed class VolumeIndex
             _modified[r] = 0;
             _created[r] = 0;
         }
-        if (present && name.SequenceEqual(NameOf(r)))
+        if (present && name.SequenceEqual(NameOf(r, stackalloc char[MaxName])))
         {
             _parent[r] = parent;
             _sequence[r] = Sequence(reference);
             _attributes[r] = attributes;
             return;
         }
-        if (present) _namesWasted += _nameLength[r];
+        if (present) _namesWasted += NameBytes(r);
         else _count++;
         _parent[r] = parent;
         _sequence[r] = Sequence(reference);
@@ -143,29 +149,44 @@ public sealed class VolumeIndex
         if (HasSizes) AddToAncestors(_parent[r], -_size[r]);
         _size[r] = 0;
         _parent[r] = Absent;
-        _namesWasted += _nameLength[r];
+        _namesWasted += NameBytes(r);
         _nameLength[r] = 0;
         _count--;
     }
 
-    private ReadOnlySpan<char> NameOf(int r) => new(_names, _nameStart[r], _nameLength[r]);
+    private ReadOnlySpan<char> NameOf(int r, Span<char> buffer)
+    {
+        var name = buffer[.._nameLength[r]];
+        if (_nameStart[r] is var start && start >= 0) Encoding.Latin1.GetChars(_names.AsSpan(start, name.Length), name);
+        else _names.AsSpan(~start, name.Length * 2).CopyTo(MemoryMarshal.AsBytes(name));
+        return name;
+    }
+
+    private int NameBytes(int r) => _nameStart[r] < 0 ? _nameLength[r] * 2 : _nameLength[r];
 
     private int AppendName(ReadOnlySpan<char> name)
     {
-        if (_namesUsed + name.Length > _names.Length)
-            Array.Resize(ref _names, Math.Max(_names.Length * 3 / 2, _namesUsed + name.Length + 1024));
+        var wide = name.ContainsAnyExceptInRange('\0', '\u00FF');
+        var bytes = wide ? name.Length * 2 : name.Length;
+        if (_namesUsed + bytes > _names.Length)
+            Array.Resize(ref _names, (int)Math.Min(Array.MaxLength, Math.Max(Roomy(_names.Length), _namesUsed + bytes + 1024L)));
         var start = _namesUsed;
-        name.CopyTo(_names.AsSpan(start));
-        _namesUsed += name.Length;
-        return start;
+        if (wide) MemoryMarshal.AsBytes(name).CopyTo(_names.AsSpan(start));
+        else Encoding.Latin1.GetBytes(name, _names.AsSpan(start));
+        _namesUsed += bytes;
+        return wide ? ~start : start;
     }
 
-    private void Grow(int needed)
+    // small steps: the arrays hold millions of items, so doubling them would waste a lot of memory
+    private static long Roomy(int length) => length + (length < 1 << 20 ? length / 2L : length / 16L);
+
+    private void Grow(int needed) => Resize((int)Math.Min(int.MaxValue - 1, Math.Max(needed, Roomy(_parent.Length))));
+
+    private void Resize(int size)
     {
-        var size = Math.Max(needed, (int)Math.Min(int.MaxValue, _parent.Length * 3L / 2));
         var old = _parent.Length;
         Array.Resize(ref _parent, size);
-        _parent.AsSpan(old).Fill(Absent);
+        if (size > old) _parent.AsSpan(old).Fill(Absent);
         Array.Resize(ref _sequence, size);
         Array.Resize(ref _attributes, size);
         Array.Resize(ref _nameStart, size);
@@ -174,6 +195,47 @@ public sealed class VolumeIndex
         Array.Resize(ref _modified, size);
         Array.Resize(ref _created, size);
     }
+
+    // the one-pass scan (MftReader) calls the next three on an index nobody else sees yet
+
+    // of a file's hard links the first one wins; it may sit in an extension record read before its base record
+    internal void AddScannedName(ulong reference, ulong parentReference, ReadOnlySpan<char> name)
+    {
+        var r = Record(reference);
+        if (r < FirstUserRecord || r == RootRecord || r == int.MaxValue || name.Length is 0 or > MaxName) return;
+        if (r >= _parent.Length) Grow(r + 1);
+        if (_parent[r] != Absent) return;
+        _count++;
+        _parent[r] = Record(parentReference);
+        _sequence[r] = Sequence(reference);
+        _nameStart[r] = AppendName(name);
+        _nameLength[r] = (byte)name.Length;
+    }
+
+    internal void SetScannedAttributes(ulong reference, uint attributes)
+    {
+        var r = Record(reference);
+        if (r < FirstUserRecord || r == RootRecord || r == int.MaxValue) return;
+        if (r >= _parent.Length) Grow(r + 1);
+        _sequence[r] = Sequence(reference);
+        _attributes[r] = attributes;
+    }
+
+    // drops names whose base record never came, and the spare room
+    internal void FinishScan()
+    {
+        for (var r = FirstUserRecord; r < _parent.Length; r++)
+        {
+            if (_parent[r] == Absent || _attributes[r] != 0) continue;
+            _parent[r] = Absent;
+            _namesWasted += NameBytes(r);
+            _nameLength[r] = 0;
+            _count--;
+        }
+        CompactNames();
+    }
+
+    private static int SpareNames(int used) => Math.Max(1024, used / 32);
 
     private void AddToAncestors(int folder, long delta)
     {
@@ -229,14 +291,17 @@ public sealed class VolumeIndex
 
     private void CompactNames()
     {
-        var pool = new char[Math.Max(1024, (_namesUsed - _namesWasted) * 5 / 4)];
+        var live = Math.Max(0, _namesUsed - _namesWasted);
+        var pool = new byte[live + SpareNames(live)];
         var used = 0;
         for (var r = 0; r < _parent.Length; r++)
         {
             if (_parent[r] == Absent || _nameLength[r] == 0) continue;
-            NameOf(r).CopyTo(pool.AsSpan(used));
-            _nameStart[r] = used;
-            used += _nameLength[r];
+            var bytes = NameBytes(r);
+            var wide = _nameStart[r] < 0;
+            _names.AsSpan(wide ? ~_nameStart[r] : _nameStart[r], bytes).CopyTo(pool.AsSpan(used));
+            _nameStart[r] = wide ? ~used : used;
+            used += bytes;
         }
         _names = pool;
         _namesUsed = used;
@@ -290,7 +355,7 @@ public sealed class VolumeIndex
         for (var i = depth - 1; i >= 0; i--)
         {
             buffer[pos++] = '\\';
-            NameOf(chain[i]).CopyTo(buffer.AsSpan(pos));
+            NameOf(chain[i], buffer.AsSpan(pos, _nameLength[chain[i]]));
             pos += _nameLength[chain[i]];
         }
         return pos;
@@ -419,7 +484,9 @@ public sealed class VolumeIndex
             var total = 0;
             var files = new List<int>();
             var folders = new List<int>();
-            Comparison<int> byName = (a, b) => NameOf(a).CompareTo(NameOf(b), StringComparison.OrdinalIgnoreCase);
+            var name = new char[MaxName];
+            var other = new char[MaxName];
+            Comparison<int> byName = (a, b) => NameOf(a, name).CompareTo(NameOf(b, other), StringComparison.OrdinalIgnoreCase);
             var stack = new Stack<(int Record, string Path, int Depth)>();
             stack.Push((scopeRecord, scopeRecord == RootRecord ? Root.TrimEnd('\\') : GetPathInRead(scopeRecord) ?? "", 0));
             while (stack.Count > 0)
@@ -440,7 +507,7 @@ public sealed class VolumeIndex
                     {
                         if (depth + 1 < MaxDepth && !IsExcludedFolder(r)) folders.Add(r);
                     }
-                    else if (wanted is not { } lookup || ExtensionOf(NameOf(r)) is { Length: > 0 } ext && lookup.Contains(ext)) files.Add(r);
+                    else if (wanted is not { } lookup || ExtensionOf(NameOf(r, name)) is { Length: > 0 } ext && lookup.Contains(ext)) files.Add(r);
                 }
                 total += files.Count;
                 if (collecting)
@@ -449,7 +516,7 @@ public sealed class VolumeIndex
                     foreach (var r in files)
                     {
                         if (hits.Count >= limit) break;
-                        var filePath = string.Concat(path, "\\", NameOf(r));
+                        var filePath = string.Concat(path, "\\", NameOf(r, name));
                         hits.Add(HasSizes
                             ? new IndexHit(filePath, _attributes[r], hits.Count, _size[r], _modified[r], _created[r])
                             : new IndexHit(filePath, _attributes[r], hits.Count));
@@ -457,7 +524,7 @@ public sealed class VolumeIndex
                     folders.Sort(byName);
                 }
                 for (var i = folders.Count - 1; i >= 0; i--)
-                    stack.Push((folders[i], string.Concat(path, "\\", NameOf(folders[i])), depth + 1));
+                    stack.Push((folders[i], string.Concat(path, "\\", NameOf(folders[i], name)), depth + 1));
             }
             return (hits, total);
         }
@@ -638,6 +705,7 @@ public sealed class VolumeIndex
         public readonly PriorityQueue<int, long> Top = new();
         public int Matches;
         public readonly char[] Path = new char[MaxDepth * 64];
+        public readonly char[] Name = new char[MaxName];
         public readonly int[] Stack = new int[MaxDepth];
     }
 
@@ -647,8 +715,9 @@ public sealed class VolumeIndex
         if (parent < 0 || r == scope) return;
         var attributes = _attributes[r];
         if (!Visible(attributes, options)) return;
+        var name = NameOf(r, worker.Name);
         int rank;
-        if (!(similar ? query.MatchesNameWithTypos(NameOf(r), out rank) : query.MatchesName(NameOf(r), out rank))) return;
+        if (!(similar ? query.MatchesNameWithTypos(name, out rank) : query.MatchesName(name, out rank))) return;
         if (Place(parent, state, options, worker.Stack) != InScope) return;
         if (query.HasPathTerms)
         {
@@ -709,18 +778,14 @@ public sealed class VolumeIndex
 
     private bool IsSkippedFolder(int d, IndexSearchOptions options) =>
         IsExcludedFolder(d) ||
-        !options.IncludeAppData && NameOf(d).Equals("AppData", StringComparison.OrdinalIgnoreCase) ||
-        !options.IncludeSystemFolders && _parent[d] == RootRecord && IsSystemFolderName(NameOf(d));
-
-    private static bool IsSystemFolderName(ReadOnlySpan<char> name) =>
-        name.Equals("Windows", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("Program Files", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("Program Files (x86)", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("ProgramData", StringComparison.OrdinalIgnoreCase);
+        !options.IncludeAppData && NameIs(d, "AppData") ||
+        !options.IncludeSystemFolders && _parent[d] == RootRecord &&
+        (NameIs(d, "Windows") || NameIs(d, "Program Files") || NameIs(d, "Program Files (x86)") || NameIs(d, "ProgramData"));
 
     /// <summary>The Recycle Bin and System Volume Information, whose contents are never useful search results.</summary>
     private bool IsExcludedFolder(int d) =>
-        _parent[d] == RootRecord &&
-        (NameOf(d).Equals("$Recycle.Bin", StringComparison.OrdinalIgnoreCase) ||
-         NameOf(d).Equals("System Volume Information", StringComparison.OrdinalIgnoreCase));
+        _parent[d] == RootRecord && (NameIs(d, "$Recycle.Bin") || NameIs(d, "System Volume Information"));
+
+    private bool NameIs(int r, string name) =>
+        _nameLength[r] == name.Length && NameOf(r, stackalloc char[MaxName]).Equals(name, StringComparison.OrdinalIgnoreCase);
 }

@@ -9,7 +9,7 @@ namespace ExplorerPlus.App.Services;
 public static class ThumbnailService
 {
     private const int MaxQueued = 500;
-    private const long CacheBudgetBytes = 192L * 1024 * 1024;
+    private const long CacheBudgetBytes = 96L << 20, IdleBudgetBytes = 24L << 20;
 
     private sealed record Job(string Key, string? Path, Pidl? Pidl, int Size, Action<ImageSource?> Done, Action Dropped);
 
@@ -124,12 +124,23 @@ public static class ThumbnailService
             var node = Lru.AddFirst((key, size, image, bytes));
             Cache[(key, size)] = node;
             _cacheBytes += bytes;
-            while (_cacheBytes > CacheBudgetBytes && Lru.Last is { } last)
-            {
-                _cacheBytes -= last.Value.Bytes;
-                Cache.Remove((last.Value.Key, last.Value.Size));
-                Lru.RemoveLast();
-            }
+            Shrink(CacheBudgetBytes);
+        }
+    }
+
+    // keeps the latest ones, so the last folder still opens with its thumbnails
+    public static void Trim()
+    {
+        lock (Cache) Shrink(IdleBudgetBytes);
+    }
+
+    private static void Shrink(long budget)
+    {
+        while (_cacheBytes > budget && Lru.Last is { } last)
+        {
+            _cacheBytes -= last.Value.Bytes;
+            Cache.Remove((last.Value.Key, last.Value.Size));
+            Lru.RemoveLast();
         }
     }
 

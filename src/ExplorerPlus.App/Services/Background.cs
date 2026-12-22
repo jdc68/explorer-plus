@@ -66,9 +66,10 @@ public static class Background
     public static EfficiencyMode Efficiency { get; } =
         new(() => BusyOperations.Shared.Count > 0, on => Kernel32.SetEfficiency(Kernel32.CurrentProcess, on));
 
-    /// <summary>Gives memory back after the last window closes; caches that make the next window fast are kept.</summary>
+    /// <summary>Gives memory back after the last window closes; the caches that make the next window fast are kept, older thumbnails aren't.</summary>
     public static void Trim()
     {
+        ThumbnailService.Trim();
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         using var self = Process.GetCurrentProcess();

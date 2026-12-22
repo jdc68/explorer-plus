@@ -102,7 +102,7 @@ public static class VolumeNative
     public const uint IOCTL_STORAGE_GET_DEVICE_NUMBER = 0x002D1080;
     public const uint FSCTL_QUERY_USN_JOURNAL = 0x000900F4;
 
-    public const uint GENERIC_READ = 0x80000000;
+    public const uint GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000;
     public const uint FILE_LIST_DIRECTORY = 0x0001;
     public const uint FILE_READ_ATTRIBUTES = 0x0080;
     public const uint FILE_SHARE_READ = 1, FILE_SHARE_WRITE = 2, FILE_SHARE_DELETE = 4;
@@ -125,6 +125,10 @@ public static class VolumeNative
     [DllImport(Dll, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern unsafe bool DeviceIoControl(SafeFileHandle device, uint code, void* inBuffer, int inSize, void* outBuffer, int outSize, out int returned, IntPtr overlapped);
+
+    [DllImport(Dll, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool FlushFileBuffers(SafeFileHandle file);
 
     [DllImport(Dll, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

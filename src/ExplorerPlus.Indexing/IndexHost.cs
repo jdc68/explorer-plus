@@ -10,7 +10,7 @@ namespace ExplorerPlus.Indexing;
 /// The index service's state: one <see cref="VolumeReader"/> per fixed NTFS volume (one per volume, however many
 /// drive letters it has), rechecked every minute so new and removed drives are picked up.
 /// </summary>
-public sealed class IndexHost : IDisposable
+public sealed class IndexHost(string? snapshotFolder = null) : IDisposable
 {
     private static readonly TimeSpan RescanVolumes = TimeSpan.FromMinutes(1);
 
@@ -27,14 +27,17 @@ public sealed class IndexHost : IDisposable
     private readonly Dictionary<string, VolumeReader> _readers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _gate = new();
     private Timer? _timer;
+    private long _lastQuery;
+    private int _trims; // left to do; the array pool lets go of its arrays only on the second collection
 
-    public void Start() => _timer = new Timer(_ => RefreshVolumes(), null, TimeSpan.Zero, RescanVolumes);
+    public void Start() => _timer = new Timer(_ => Tick(), null, TimeSpan.Zero, RescanVolumes);
 
     public void Dispose()
     {
         _timer?.Dispose();
         lock (_gate)
         {
+            foreach (var reader in _readers.Values) reader.Stop(); // all at once: each saves its index
             foreach (var reader in _readers.Values) reader.Dispose();
             _readers.Clear();
         }
@@ -43,6 +46,16 @@ public sealed class IndexHost : IDisposable
     public IReadOnlyList<VolumeReader> Readers
     {
         get { lock (_gate) return [.. _readers.Values.OrderBy(r => r.Root, StringComparer.OrdinalIgnoreCase)]; }
+    }
+
+    private void Tick()
+    {
+        RefreshVolumes();
+        // a while after the last search, when no remembered access check is valid any more, give its memory back
+        if (Volatile.Read(ref _trims) == 0 || Environment.TickCount64 - Volatile.Read(ref _lastQuery) < AccessLifetime.TotalMilliseconds) return;
+        Interlocked.Decrement(ref _trims);
+        _access.Clear();
+        VolumeReader.FreeMemory();
     }
 
     private void RefreshVolumes()
@@ -68,7 +81,7 @@ public sealed class IndexHost : IDisposable
             foreach (var (volume, root) in found)
             {
                 if (_readers.ContainsKey(volume)) continue;
-                var reader = new VolumeReader(root, volume);
+                var reader = new VolumeReader(root, volume, snapshotFolder);
                 _readers[volume] = reader;
                 reader.Start();
             }
@@ -169,6 +182,8 @@ public sealed class IndexHost : IDisposable
         var user = WindowsIdentity.GetCurrent(ifImpersonating: true)?.User?.Value ?? "";
         if (_access.Count > AccessCacheLimit) _access.Clear();
         var now = Environment.TickCount64;
+        Volatile.Write(ref _lastQuery, now);
+        Volatile.Write(ref _trims, 2);
         var sw = Stopwatch.StartNew();
         var opened = 0;
         var hits = new List<IndexHit>();

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using ExplorerPlus.Interop;
 using Microsoft.Win32.SafeHandles;
 
@@ -7,13 +8,17 @@ namespace ExplorerPlus.Indexing;
 public static class MftReader
 {
     private const uint FileSignature = 0x454C4946; // "FILE"
-    private const uint AttrStandardInformation = 0x10, AttrData = 0x80, AttrEnd = 0xFFFFFFFF;
+    private const uint AttrStandardInformation = 0x10, AttrFileName = 0x30, AttrData = 0x80, AttrEnd = 0xFFFFFFFF;
+    private const uint AttributeNormal = 0x80;
+    private const uint PublicAttributes = 0x00FBFFFF; // the rest are NTFS's own marks, 0x40000 among them means "has extended attributes"
+    private const byte DosName = 2; // the 8.3 name beside a long one
     private const int ChunkSize = 4 << 20;
 
     // indexed by record number; size -1 and time 0 mean unknown
     public sealed record Result(long[] Sizes, long[] Modified, long[] Created);
 
-    public static unsafe Result Read(SafeFileHandle volume, CancellationToken ct)
+    // the whole file table once, front to back; names go straight into index
+    public static unsafe Result Read(SafeFileHandle volume, VolumeIndex index, CancellationToken ct)
     {
         var data = stackalloc byte[VolumeNative.NtfsVolumeDataSize];
         if (!VolumeNative.DeviceIoControl(volume, VolumeNative.FSCTL_GET_NTFS_VOLUME_DATA, null, 0, data, VolumeNative.NtfsVolumeDataSize, out _, IntPtr.Zero))
@@ -50,7 +55,7 @@ public static class MftReader
                 var read = RandomAccess.Read(volume, buffer.AsSpan(0, length), offset);
                 if (read <= 0) break;
                 for (var at = 0; at + recordSize <= read && record < count; at += recordSize, record++)
-                    ParseRecord(buffer.AsSpan(at, recordSize), (int)record, sizes, modified, created);
+                    ParseRecord(buffer.AsSpan(at, recordSize), (int)record, sizes, modified, created, index);
                 offset += read;
                 remaining -= read;
             }
@@ -61,7 +66,7 @@ public static class MftReader
     private static int Align(int value, int to) => (value + to - 1) / to * to;
 
     // extension records count toward their base record
-    internal static void ParseRecord(Span<byte> record, int number, long[] sizes, long[] modified, long[] created)
+    internal static void ParseRecord(Span<byte> record, int number, long[] sizes, long[] modified, long[] created, VolumeIndex? index = null)
     {
         if (record.Length < 64 || Read32(record, 0) != FileSignature) return;
         var flags = Read16(record, 0x16);
@@ -69,6 +74,8 @@ public static class MftReader
         var baseRef = Read64(record, 0x20);
         var target = baseRef == 0 ? number : VolumeIndex.Record(baseRef);
         if ((uint)target >= (uint)sizes.Length) return;
+        var reference = baseRef == 0 ? ((ulong)Read16(record, 0x10) << 48) | (uint)number : baseRef;
+        var folder = (flags & 2) != 0 ? VolumeIndex.DirectoryAttribute : 0;
 
         for (var a = (int)Read16(record, 0x14); a + 16 <= record.Length;)
         {
@@ -86,6 +93,15 @@ public static class MftReader
                     created[target] = (long)Read64(record, value);
                     modified[target] = (long)Read64(record, value + 8);
                 }
+                if (baseRef == 0 && value + 36 <= record.Length)
+                    index?.SetScannedAttributes(reference, (Read32(record, value + 32) & PublicAttributes | folder) is var attributes and not 0 ? attributes : AttributeNormal);
+            }
+            else if (type == AttrFileName && !nonResident && index is not null)
+            {
+                var value = a + Read16(record, a + 0x14);
+                if (value + 0x42 <= record.Length && record[value + 0x41] != DosName && value + 0x42 + record[value + 0x40] * 2 <= record.Length)
+                    index.AddScannedName(reference, Read64(record, value),
+                        MemoryMarshal.Cast<byte, char>(record.Slice(value + 0x42, record[value + 0x40] * 2)));
             }
             else if (type == AttrData && nameLength == 0)
             {
