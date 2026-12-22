@@ -209,7 +209,10 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     public bool IsTypedSearch => _typedFrom is not null;
 
     /// <summary>What the list is filtered by (nothing on instant-search results, whose box holds the query).</summary>
-    private string ListFilter => IsLiveSearch ? "" : _filterText;
+    private string ListFilter => IsLiveSearch || IsContentQuery(_filterText) ? "" : _filterText;
+
+    // looks inside the files, so it never filters the names
+    private bool IsContentQuery(string text) => ContentSearch.IsQuery(text) && ContentSearch.CanSearch(SearchScope);
 
     public string EmptyMessage => ListFilter.Length > 0 ? "No items match your filter." : Kind switch
     {
@@ -531,9 +534,10 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         _requeryCts?.Cancel();
         var cts = _requeryCts = new CancellationTokenSource();
         var query = _filterText.Trim();
+        var inside = IsContentQuery(query);
         try
         {
-            if (_location is { IsIndexSearch: true, SearchScope: { } searched } && _typedFrom is null)
+            if (!inside && _location is { IsIndexSearch: true, SearchScope: { } searched } && _typedFrom is null)
             {
                 // Results opened with Enter or the instant-search tab: typing searches again
                 await Task.Delay(150, cts.Token);
@@ -541,8 +545,10 @@ public sealed class TabViewModel : ObservableObject, IDisposable
                 await NavigateAsync(IndexSearch.Create(query, searched), NavMode.Replace);
                 return;
             }
-            if (_typedFrom is null && !CanSearchWhileTyping) return;
-            var scope = _typedFrom ?? _location!;
+            // on results of an earlier search, clearing the box goes back to them
+            if (_typedFrom is null && !CanSearchWhileTyping && !inside) return;
+            var from = _typedFrom ?? _location!;
+            var scope = from.SearchScope ?? from;
             var windows = IndexSearch.IsWindowsSearchQuery(query) || !await IndexSearch.CanSearchAsync(scope);
             cts.Token.ThrowIfCancellationRequested();
             if (query.Length < (windows ? MinTypedWindowsQuery : MinTypedQuery))
@@ -551,10 +557,10 @@ public sealed class TabViewModel : ObservableObject, IDisposable
                 return;
             }
             await Task.Delay(windows ? 800 : _typedFrom is null ? 300 : 150, cts.Token);
-            if (_typedFrom is not null && query == _location?.SearchQuery) return;
+            if ((_typedFrom is not null || inside) && query == _location?.SearchQuery) return;
             var results = windows ? await CreateTypedSearchAsync(query, scope) : IndexSearch.Create(query, scope);
             if (results is null || cts.IsCancellationRequested) return;
-            _typedFrom = scope;
+            _typedFrom = from;
             await NavigateAsync(results, NavMode.Replace);
         }
         catch (OperationCanceledException) { }
