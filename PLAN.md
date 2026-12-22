@@ -4,13 +4,13 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 ## Status (22 Dec 2026)
 
-- **Now:** nothing is being built. The next step is I58; the order is below.
-- **Next, in the order chosen with the user (11 Dec 2026; specs at the top of section 6):** I58 holding a drag over a place opens it, I59 verify after copy, I60 taking over File Explorer windows, I61 folder tree inside Details, I62 search inside files (the user decides first whether it's wanted), I63 safe eject with the name of the program that holds the drive.
+- **Now:** nothing is being built. The next step is I59; the order is below.
+- **Next, in the order chosen with the user (11 Dec 2026; specs at the top of section 6):** I59 verify after copy, I60 taking over File Explorer windows, I61 folder tree inside Details, I62 search inside files (the user decides first whether it's wanted), I63 safe eject with the name of the program that holds the drive.
 - **UI block (16 Dec 2026, approved, not built, order not chosen):** I66 toggles in the accent, I67 one drop-target highlight, I68 matched letters in filter results, I69 command palette selected row, I70 overall copy progress bar, I71 accent line on the active tab, I72 small accent fixes (section 6, "UI").
 - **Backlog, far off:** I41 and I48 (tabs) and I47 (the text viewer), from the comparison with another file manager (section 6).
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
-- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57), I37 (0.1.58), I38 (0.1.59, [#31](https://github.com/jdc68/explorer-plus/issues/31)), I39 (0.1.61), I40 (0.1.61), I42 (0.1.61), I43 (0.1.61), I44 (0.1.61), I45 (0.1.61), I46 (0.1.61), I49 (0.1.61), I50 (0.1.62), I51 (0.1.63), I52 (0.1.64), I53 (0.1.65 and 0.1.66), I54 (0.1.67), I55 (0.1.68), I56 (0.1.69), I57 (0.1.70), I64 open the folder in Claude Code (0.1.77 and 0.1.78), I65 folders in the accent colour (0.1.73), I73 the address bar and rename boxes: right-click, names for shell places, a new tab ends the edit (0.1.74 and 0.1.75), I74 the index service starts from a saved index (0.1.79). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
+- **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57), I37 (0.1.58), I38 (0.1.59, [#31](https://github.com/jdc68/explorer-plus/issues/31)), I39 (0.1.61), I40 (0.1.61), I42 (0.1.61), I43 (0.1.61), I44 (0.1.61), I45 (0.1.61), I46 (0.1.61), I49 (0.1.61), I50 (0.1.62), I51 (0.1.63), I52 (0.1.64), I53 (0.1.65 and 0.1.66), I54 (0.1.67), I55 (0.1.68), I56 (0.1.69), I57 (0.1.70), I64 open the folder in Claude Code (0.1.77 and 0.1.78), I65 folders in the accent colour (0.1.73), I73 the address bar and rename boxes: right-click, names for shell places, a new tab ends the edit (0.1.74 and 0.1.75), I74 the index service starts from a saved index (0.1.79), I58 holding a drag over a place opens it, and lists scroll at their edges during a drag (0.1.83). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
@@ -150,18 +150,11 @@ From the 14 Nov 2026 brainstorm, in the order chosen with the user (not GitHub i
 
 I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 2026 (the user asked to tackle them one by one): bugs first, then the release flake, accessibility, the missing live updates, and the performance work last, since it is the biggest.
 
-### Next steps (11 Dec 2026, in the order chosen with the user; I53 to I57, I64 and the bug I73 done)
+### Next steps (11 Dec 2026, in the order chosen with the user; I53 to I58, I64 and the bug I73 done)
 
 I51 to I63 come from the user's list of 11 Dec 2026, made from a second reading of Arke (the file manager of the comparison below; AGPL-3.0, commit 588f330, github.com/Koimsurai/Arke). Only its ideas and the documented Windows behaviour go into these specs, never its code; the Arke file that gave an idea is named in the step. I64 is the user's own idea. Each "Now" line was checked against the code of 0.1.62 on 11 Dec 2026, and where the list was off the step says "Corrected". Estimates come from reading, not from a spike. A step that makes something faster starts with a measurement on this machine and is cut back or dropped if the gain is small.
 
 Looked at and not chosen by the user (11 Dec 2026): duplicating a file inside its own folder through the fast copy path (declined; the shell keeps making the "- Copy" names), a network folder of a server that is off, "Unblock" (the Mark of the Web) and our own name-conflict dialog.
-
-**I58: holding a drag over a place opens it (2 to 3 days). From Arke: `crates/app/src/spring.rs`.**
-- Now: only tabs: `OnTabStripDragOver` (`MainWindow.DragDrop.cs`) starts a 700 ms `DispatcherTimer` and then selects the tab. By reading, that timer isn't stopped when the pointer leaves the tab or the drag ends (no `DragLeave` stops it), so brushing past a tab switches to it 700 ms later (not tried). Folder rows in the list (`OnFileListDragOver`), sidebar rows (`OnSidebarDragOver`) and address bar segments (I50) take drops but never open on a hold, and the Back button has no drop handling (the window's `OnWindowDragOver` refuses).
-- Do: one spring helper (the timer, the target it counts for, and a record of the start). After a pause (one constant, 700 ms like the tab) over a folder row: the tab goes into the folder; over a sidebar row: the node expands (decide: or opens); over Back: go back; tabs as now, with the stray timer fixed. Moving to another target or off cancels the countdown (a thin fill bar showing it is optional). The record: the tab's folder, the rows this drag expanded, the tab that was in front. If the drag ends without a drop (Esc, a place that takes nothing, the pointer leaving the window), put it all back; after a drop it stays. Drags from other apps count too.
-- Files: `MainWindow.DragDrop.cs`, `MainWindow.xaml` (the Back button's `AllowDrop` and handlers), `SidebarViewModel` (expand and collapse), `TabViewModel` (navigate and return), a pure `SpringState` class with tests.
-- Risks: navigating in the middle of a drag reloads the list the drag started in (the dragged rows vanish; `_internalDragPaths` stay valid because they are paths, but the drop session `_drop` is keyed by the old row and must end on navigate); history: a spring step mustn't leave history entries if it is undone (`NavMode.Replace`, or Back); a drag from another app has no end event, only the window's `DragLeave`, which also happens when it will come back; the address bar has no overflow chevron (loose end), so Arke's "…" level list doesn't exist here.
-- Check by hand: a file onto a folder row, hold, drop inside; hold and Esc (back where it was, scroll and selection too); a sidebar row (expands, closes again on cancel); the Back button; brushing past a tab (no switch); a browser's download dragged in; between two panes and two windows.
 
 **I59: verify after copy (2 to 3 days). From Arke: `crates/core/src/verify.rs`.**
 - Now: nothing reads a copy back. `FileChecksum` (I39) hashes one file for the menu, `FastCopy` and the shell's copy only report success, and `TransferAsync` gets a `FileOpLog` whose `Copy` entries pair each source with its result path.
@@ -212,7 +205,7 @@ Seven small steps from a review of the UI at GitHub main aab2211, all approved b
 - Check by hand: both themes, a custom accent, disabled and hovered toggles.
 
 **I67: one drop-target highlight everywhere (about half a day).**
-- Do: sidebar items and tabs get the same 1 px accent border and `SubtleFillColorTertiary` fill as list rows and the breadcrumb have while a drag is over them. With I58 (a hold opens the folder) the border can fill while the user waits; that animation belongs to I58.
+- Do: sidebar items and tabs get the same 1 px accent border and `SubtleFillColorTertiary` fill as list rows and the breadcrumb have while a drag is over them. I58 (a hold opens the place, 0.1.83) shows no countdown; the border could fill during its 700 ms.
 - Check by hand: a drag over a sidebar row, a tab, a folder row, a breadcrumb segment; the highlight goes when the drag leaves or ends.
 
 **I68: matched letters in filter and search results (1 to 2 days).**
@@ -305,6 +298,7 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
   - Telegram, a browser, File Explorer and the desktop as drop targets (their labels), and Esc over the window [I5].
   - Drags between two windows and onto the sidebar or a tab, and right-drags [M6].
   - A cut made in File Explorer showing as cut [I2].
+  - Holding a drag over a place [I58]: a browser's download dragged in (Esc inside the window puts things back; a drop, or letting go outside, keeps them), between two panes and two windows, a right-drag, scroll and selection back after Esc in a long folder, a collapsed sidebar section, scrolling at the edges of the sidebar, of icon views, of List view (sideways) and with smooth scrolling off, and a drag begun on filtered or typed search results.
   - Drops onto an address bar segment: a file from the list onto a parent segment (a move, Ctrl a copy, another drive a copy, Shift a move), onto its own folder's segment and onto the dragged folder's own segment (refused), the highlight in the dark and light theme, a right-drag (the shell's menu), Ctrl+Z after it, a drag from the other pane, from the Shelf and from another Explorer+ window, a file from File Explorer or the desktop onto its own folder's segment and onto a parent one, a browser download, the Recycle Bin and This PC segments, and a zip folder's segment [I50].
 - **Power features:**
   - Quick Look with real photos, videos and Office files, and on a second monitor [M5].
@@ -388,7 +382,7 @@ src/ExplorerPlus.App           WPF, .NET 10 Fluent theme; Program (single instan
                                InUseReport
   Services/                    AppSettings, AppPaths, SingleInstance, Background, FolderViewStore, IconCache, FolderIcon (plain folders drawn in the accent colour),
                                ThumbnailService, PreviewLoader, FolderSizeWatcher, ShellChangeWatcher, UndoService,
-                               TransferQueue, CopyWatch, BusyOperations (running file operations, for quitting), EfficiencyMode (EcoQoS and a very low memory priority in the background), PasteData (a picture or text pasted as a file), CutItems, DeletedPaths, Stars, Tags, Workspaces, QuickAccess, QuickAccessSync,
+                               TransferQueue, CopyWatch, BusyOperations (running file operations, for quitting), EfficiencyMode (EcoQoS and a very low memory priority in the background), PasteData (a picture or text pasted as a file), CutItems, DeletedPaths, Stars, Tags, Workspaces, QuickAccess, QuickAccessSync, SpringState (holding a drag opens a place), EdgeScroll (scrolling during a drag),
                                FrequentFolders, OpenedFiles, JumpLists, ShellWindowRegistration + ShellWindowSite, IndexServiceSetup,
                                PerfProbe
 installer/                     WiX 5 per-user MSI (Package.wxs), build.ps1 (build, install, release), perf.ps1,

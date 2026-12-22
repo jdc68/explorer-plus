@@ -123,6 +123,16 @@ public sealed class SettingsViewModel : ObservableObject
 
     public bool QueueTransfers { get => S.QueueTransfers; set => Change(() => S.QueueTransfers = value); }
     public bool SmoothScrolling { get => S.SmoothScrolling; set => Change(() => S.SmoothScrolling = value); }
+
+    public IReadOnlyList<Choice> DragScrollSpeeds { get; } =
+        [new("Off", "0"), new("Slow", "50"), new("Normal", "100"), new("Fast", "150"), new("Very fast", "250")];
+
+    public Choice? DragScrollSpeed
+    {
+        get => DragScrollSpeeds.FirstOrDefault(c => c.Value == S.DragScrollSpeed.ToString()) ?? new Choice($"{S.DragScrollSpeed}%", S.DragScrollSpeed.ToString());
+        set { if (value is not null) Change(() => S.DragScrollSpeed = int.Parse(value.Value)); }
+    }
+
     public bool AccentFolderIcons { get => S.AccentFolderIcons; set => Change(() => S.AccentFolderIcons = value); }
     public bool RestoreSession { get => S.RestoreSession; set => Change(() => S.RestoreSession = value); }
     public bool ShelfOnDrag { get => S.ShelfOnDrag; set => Change(() => S.ShelfOnDrag = value); }

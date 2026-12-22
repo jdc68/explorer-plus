@@ -34,6 +34,8 @@ public static class OleDragDrop
     public static readonly Guid CLSID_DragDropHelper = new("4657278A-411B-11D2-839A-00C04FD918D0");
     public static readonly Guid IID_IDropTarget = new("00000122-0000-0000-C000-000000000046");
 
+    public const int DRAGDROP_S_CANCEL = 0x00040101;
+
     [DllImport("shell32.dll")]
     public static extern int SHDoDragDrop(IntPtr hwnd, IntPtr pdata, IntPtr pdsrc, uint dwEffect, out uint pdwEffect);
 }

@@ -614,6 +614,31 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         await NavigateAsync(target, NavMode.Back, selectPath: ChildPathToSelect(_location, target));
     }
 
+    /// <summary>Where the tab is, to come back to it as if it had never left.</summary>
+    public sealed record Place(ShellLocation Location, ShellLocation[] Back, ShellLocation[] Forward, ShellLocation? TypedFrom,
+        string FilterText, HashSet<string> Selection, double Scroll);
+
+    public Place? MarkPlace() => _location is null ? null
+        : new Place(_location, [.. _back], [.. _forward], _typedFrom, _filterText,
+            _selectedItems.Select(i => i.Name).ToHashSet(StringComparer.OrdinalIgnoreCase), ReadScrollOffset?.Invoke() ?? SavedScrollOffset);
+
+    public async Task ReturnToAsync(Place place)
+    {
+        _requeryCts?.Cancel();
+        _back.Clear();
+        _back.AddRange(place.Back);
+        _forward.Clear();
+        _forward.AddRange(place.Forward);
+        _typedFrom = place.TypedFrom;
+        _filterText = place.FilterText;
+        OnPropertyChanged(nameof(FilterText));
+        await NavigateAsync(place.Location, NavMode.Replace, selectNames: place.Selection);
+        if (!ReferenceEquals(_location, place.Location)) return;
+        SavedSelection = _all.Where(i => place.Selection.Contains(i.Name)).ToList();
+        SavedScrollOffset = place.Scroll;
+        ScrollToOffsetRequested?.Invoke(place.Scroll);
+    }
+
     public async Task GoForwardAsync()
     {
         CommitTypedSearch();
@@ -723,6 +748,8 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         {
             await foreach (var batch in FolderLoader.LoadAsync(location, cts.Token))
             {
+                // a batch read before the cancel can get here after the next load has finished
+                if (cts.IsCancellationRequested) return;
                 foreach (var e in batch) fresh.Add(NewItem(e));
                 if (!shownFirst || (clearFirst && sinceApply.ElapsedMilliseconds > 400))
                 {
@@ -730,6 +757,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
                     SetAll(fresh);
                     if (clearFirst) ChooseViewFromContent();
                     await ApplyViewAsync(keepSelection: false);
+                    if (cts.IsCancellationRequested) return;
                     if (clearFirst) ScrollToTopRequested?.Invoke();
                     sinceApply.Restart();
                 }

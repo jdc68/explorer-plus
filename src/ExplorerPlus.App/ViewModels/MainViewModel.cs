@@ -522,7 +522,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>The location to browse into for an item, or null if the item should be launched.</summary>
-    private static async Task<ShellLocation?> GetBrowseTargetAsync(ItemViewModel item)
+    internal static async Task<ShellLocation?> GetBrowseTargetAsync(ItemViewModel item)
     {
         var e = item.Entry;
         if (e.IsFolder)

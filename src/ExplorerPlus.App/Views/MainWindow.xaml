@@ -543,7 +543,8 @@
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Grid.Column="0" Margin="0,0,6,0">
                 <Button x:Name="BackButton" Style="{StaticResource GroupedIconButton}" Tag="4,0,0,4" Content="&#xE72B;" Click="OnBackClick" ToolTip="Back (Alt+Left)"
-                        IsEnabled="{Binding SelectedTab.CanGoBack}" MouseRightButtonUp="OnHistoryButtonRightClick" AutomationProperties.Name="Back" />
+                        IsEnabled="{Binding SelectedTab.CanGoBack}" MouseRightButtonUp="OnHistoryButtonRightClick" AutomationProperties.Name="Back"
+                        AllowDrop="True" DragEnter="OnBackDragOver" DragOver="OnBackDragOver" />
                 <Button x:Name="ForwardButton" Style="{StaticResource GroupedIconButton}" Tag="0" Content="&#xE72A;" Click="OnForwardClick" ToolTip="Forward (Alt+Right)"
                         IsEnabled="{Binding SelectedTab.CanGoForward}" MouseRightButtonUp="OnHistoryButtonRightClick" AutomationProperties.Name="Forward" />
                 <Button Style="{StaticResource GroupedIconButton}" Tag="0,4,4,0" Content="&#xE74A;" Click="OnUpClick" ToolTip="Up (Alt+Up)"
@@ -740,7 +741,8 @@
                       Background="Transparent" ItemContainerStyle="{StaticResource SidebarItemStyle}" Padding="4,0,0,8"
                       VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                      AllowDrop="True" DragEnter="OnSidebarDragOver" DragOver="OnSidebarDragOver" Drop="OnSidebarDrop">
+                      AllowDrop="True" DragEnter="OnSidebarDragOver" DragOver="OnSidebarDragOver" Drop="OnSidebarDrop"
+                      PreviewMouseDown="OnSidebarPreviewMouseDown">
                 <TreeView.Resources>
                     <HierarchicalDataTemplate DataType="{x:Type vm:SidebarHeader}" ItemsSource="{Binding Children}">
                         <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Margin="0,2"

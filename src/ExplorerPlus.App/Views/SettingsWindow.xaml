@@ -78,6 +78,20 @@
                     <TextBlock Text="The mouse wheel and Page Up / Page Down glide to where they go instead of jumping. Follows Windows' animation effects setting." Style="{StaticResource Hint}" />
                 </StackPanel>
             </Border>
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="220" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock x:Name="DragScrollLabel" Text="Scrolling speed while dragging" Style="{StaticResource Label}" />
+                        <TextBlock Text="When you hold dragged files near the edge of a list or the navigation pane." Style="{StaticResource Hint}" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" VerticalAlignment="Center" ItemsSource="{Binding DragScrollSpeeds}" SelectedItem="{Binding DragScrollSpeed}"
+                              AutomationProperties.LabeledBy="{Binding ElementName=DragScrollLabel}" />
+                </Grid>
+            </Border>
 
             <!-- ===== Appearance ===== -->
             <TextBlock Text="Appearance" Style="{StaticResource Section}" />

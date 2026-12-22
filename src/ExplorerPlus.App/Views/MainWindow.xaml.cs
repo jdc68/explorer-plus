@@ -1573,9 +1573,15 @@ public partial class MainWindow : Window
 
     // ================= Sidebar =================
 
+    // a drag cancelled over the sidebar still ends with the button going up there
+    private string? _sidebarPress;
+
+    private void OnSidebarPreviewMouseDown(object sender, MouseButtonEventArgs e) =>
+        _sidebarPress = (FindAncestor<TreeViewItem>(e.OriginalSource as DependencyObject)?.DataContext as SidebarFolder)?.Target;
+
     private async void OnSidebarItemClick(object sender, MouseButtonEventArgs e)
     {
-        if (!IsDirectTreeItem(sender, e) || sender is not TreeViewItem { DataContext: SidebarFolder folder }) return;
+        if (!IsDirectTreeItem(sender, e) || sender is not TreeViewItem { DataContext: SidebarFolder folder } || folder.Target != _sidebarPress) return;
         if (FindAncestor<ToggleButton>(e.OriginalSource as DependencyObject) is not null) return; // the expander arrow
         var target = Keyboard.Modifiers.HasFlag(ModifierKeys.Control) ? OpenTarget.NewTab : OpenTarget.Here;
         await ViewModel.NavigateAsync(folder.Target, target);
@@ -1597,7 +1603,7 @@ public partial class MainWindow : Window
 
     private void OnSidebarItemRightClick(object sender, MouseButtonEventArgs e)
     {
-        if (!IsDirectTreeItem(sender, e) || sender is not TreeViewItem { DataContext: SidebarFolder folder }) return;
+        if (!IsDirectTreeItem(sender, e) || sender is not TreeViewItem { DataContext: SidebarFolder folder } || folder.Target != _sidebarPress) return;
         e.Handled = true;
         if (TagView.IsUrl(folder.Target))
         {

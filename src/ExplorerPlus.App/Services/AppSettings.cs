@@ -109,6 +109,9 @@ public sealed class AppSettings
 
     public bool SmoothScrolling { get; set; } = true;
 
+    // percent, 0 is off
+    public int DragScrollSpeed { get; set; } = 100;
+
     // rest the mouse on a photo, video, song or text file to see it next to the cursor
     public bool HoverPreview { get; set; } = true;
     public int HoverDelayMs { get; set; } = 300;

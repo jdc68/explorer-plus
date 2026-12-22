@@ -11,13 +11,14 @@ public static class ShellDragDrop
     /// accepts files from Explorer accepts them from us, with the same drag image and Ctrl/Shift/Alt behaviour.
     /// Blocks in a modal loop until the drop; returns the effect the target performed. UI thread only.
     /// </summary>
-    public static uint DoDrag(IReadOnlyList<Pidl> items, IntPtr hwnd)
+    public static uint DoDrag(IReadOnlyList<Pidl> items, IntPtr hwnd, out bool cancelled)
     {
+        cancelled = false;
         var data = CreateDataObject(items, hwnd);
         if (data == IntPtr.Zero) return DropEffect.None;
         try
         {
-            OleDragDrop.SHDoDragDrop(hwnd, data, IntPtr.Zero, DropEffect.Copy | DropEffect.Move | DropEffect.Link, out var effect);
+            cancelled = OleDragDrop.SHDoDragDrop(hwnd, data, IntPtr.Zero, DropEffect.Copy | DropEffect.Move | DropEffect.Link, out var effect) == OleDragDrop.DRAGDROP_S_CANCEL;
             return effect;
         }
         finally { Marshal.Release(data); }

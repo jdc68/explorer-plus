@@ -61,31 +61,38 @@ public partial class MainWindow
         var paths = items.Select(i => i.Entry.Path).ToList();
         _internalDragPaths = paths.All(p => p is not null) ? paths.OfType<string>().ToList() : null;
         Mouse.Capture(null);
+        var cancelled = false;
+        _ownDrag = true;
         if (AppSettings.Current.ShelfOnDrag && _internalDragPaths is not null) ShelfWindow.ShowForDrag(this);
-        try { ShellDragDrop.DoDrag(pidls, _hwnd); }
+        try { ShellDragDrop.DoDrag(pidls, _hwnd, out cancelled); }
         catch (Exception ex) { ViewModel.ShowNotice(ex.Message); }
         finally
         {
             ShelfWindow.DragEnded();
             _dragging = null;
             _internalDragPaths = null;
+            _ownDrag = false;
             // the drag is over, so no window may still hold a drag image or a hovered target
-            foreach (var window in App.MainWindows) window.EndDragHere(false);
+            foreach (var window in App.MainWindows) window.EndDragHere(false, keepOpened: !cancelled);
         }
     }
 
     private static bool _internalDropQueued;
+    private static bool _ownDrag;
 
     /// <summary>A drag out of the shelf, handled like one from a window: drops into Explorer+ folders go through the queue.</summary>
     internal static (uint Effect, bool Queued) DragFromShelf(IReadOnlyList<Pidl> pidls, List<string> paths, IntPtr hwnd)
     {
         _internalDragPaths = paths;
         _internalDropQueued = false;
-        try { return (ShellDragDrop.DoDrag(pidls, hwnd), _internalDropQueued); }
+        var cancelled = false;
+        _ownDrag = true;
+        try { return (ShellDragDrop.DoDrag(pidls, hwnd, out cancelled), _internalDropQueued); }
         finally
         {
             _internalDragPaths = null;
-            foreach (var window in App.MainWindows) window.EndDragHere(false);
+            _ownDrag = false;
+            foreach (var window in App.MainWindows) window.EndDragHere(false, keepOpened: !cancelled);
         }
     }
 
@@ -131,8 +138,6 @@ public partial class MainWindow
     private IDropTargetHelper? _dropHelper;
     private bool _helperEntered;
     private object? _dropHighlight;
-    private DispatcherTimer? _tabSwitchTimer;
-    private TabViewModel? _tabSwitchCandidate;
     private bool _dropRightButton;
 
     private static POINT CursorPoint()
@@ -160,10 +165,12 @@ public partial class MainWindow
     }
 
     /// <summary>Routes the drag to the shell drop target for <paramref name="key"/> (null: nothing droppable here).</summary>
-    private void DragOverTarget(DragEventArgs e, object? key, Func<(Pidl Pidl, bool Background)?> resolve, Func<Pidl, DropFolder?>? folder = null)
+    private void DragOverTarget(DragEventArgs e, object? key, Func<(Pidl Pidl, bool Background)?> resolve, Func<Pidl, DropFolder?>? folder = null,
+        Hold? hold = null)
     {
         e.Handled = true;
         var pt = CursorPoint();
+        HoldOver(hold, pt);
         var keys = (uint)e.KeyStates;
         // At drop time the button is already up, so remember whether this is a right-drag (the shell shows a menu then).
         _dropRightButton = e.KeyStates.HasFlag(DragDropKeyStates.RightMouseButton);
@@ -196,6 +203,8 @@ public partial class MainWindow
     private void DropOnTarget(DragEventArgs e)
     {
         e.Handled = true;
+        // nothing took the drop: the same as letting go outside
+        EndHold(keep: _drop is not null);
         if (TryQueueDrop(e)) return;
         var pt = CursorPoint();
         var effect = DropEffect.None;
@@ -255,7 +264,6 @@ public partial class MainWindow
     private void ReleaseDragData()
     {
         SetDropHighlight(null);
-        _tabSwitchTimer?.Stop();
         if (_dropData == IntPtr.Zero) return;
         Marshal.Release(_dropData);
         _dropData = IntPtr.Zero;
@@ -283,7 +291,9 @@ public partial class MainWindow
     {
         // WPF also raises it between child elements (button down, pointer still here), and the real leave reports a point inside the window too
         if ((e.KeyStates & MouseButtons) != 0 && IsPointerOverWindow()) return;
-        EndDragHere(true);
+        // let go on a place that takes nothing, or Esc; otherwise the drag only went outside and may come back
+        var ended = IsPointerOverWindow() && (!IsMouseButtonDown() || User32.GetAsyncKeyState(User32.VK_ESCAPE) != 0);
+        EndDragHere(true, keepOpened: ended ? false : null);
     }
 
     private bool IsPointerOverWindow()
@@ -292,8 +302,15 @@ public partial class MainWindow
         return under != IntPtr.Zero && User32.GetAncestor(under, User32.GA_ROOT) == _hwnd;
     }
 
-    private void EndDragHere(bool clearDescription)
+    private static bool IsMouseButtonDown() =>
+        User32.GetAsyncKeyState(User32.VK_LBUTTON) < 0 || User32.GetAsyncKeyState(User32.VK_RBUTTON) < 0 || User32.GetAsyncKeyState(User32.VK_MBUTTON) < 0;
+
+    /// <param name="keepOpened">What the drag opened stays (true), is put back (false), or waits for the drag to return (null).</param>
+    private void EndDragHere(bool clearDescription, bool? keepOpened)
     {
+        if (keepOpened is { } keep) EndHold(keep);
+        else SuspendHold();
+        _sidebarPress = null;
         EndDropSession();
         if (_helperEntered)
         {
@@ -303,6 +320,158 @@ public partial class MainWindow
         if (clearDescription) ShellDragDrop.ClearDropDescription(_dropData);
         ReleaseDragData();
     }
+
+    // ================= Holding a drag over a place opens it =================
+
+    private sealed record Hold(object Key, Action Open);
+
+    private static readonly TimeSpan HoldTime = TimeSpan.FromMilliseconds(700);
+    private readonly SpringState _spring = new();
+    private DispatcherTimer? _holdTimer;
+
+    private void HoldOver(Hold? hold, POINT pt)
+    {
+        _outsideTimer?.Stop();
+        if (!_spring.Over(hold?.Key, hold?.Open, pt.X, pt.Y)) return;
+        _holdTimer?.Stop();
+        if (!_spring.IsCounting) return;
+        if (_holdTimer is null)
+        {
+            _holdTimer = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = HoldTime };
+            _holdTimer.Tick += (_, _) =>
+            {
+                _holdTimer.Stop();
+                var at = CursorPoint();
+                _spring.Fire(at.X, at.Y);
+            };
+        }
+        _holdTimer.Start();
+    }
+
+    private DispatcherTimer? _outsideTimer;
+
+    private void SuspendHold()
+    {
+        _holdTimer?.Stop();
+        _edgeTimer?.Stop();
+        _spring.Over(null, null, int.MinValue / 2, 0);
+        if (_ownDrag) return; // its end is known
+        // nothing tells when another app's drag ends outside, only the button going up
+        if (_outsideTimer is null)
+        {
+            _outsideTimer = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(100) };
+            _outsideTimer.Tick += (_, _) => { if (!IsMouseButtonDown()) EndHold(keep: true); };
+        }
+        _outsideTimer.Start();
+    }
+
+    // ================= Scrolling while a drag is near an edge =================
+
+    private const double EdgePixels = 39;    // a tick, at the edge itself and 100%
+    private const int EdgeWait = 9;          // ticks, so crossing the edge on the way out doesn't scroll
+    private DispatcherTimer? _edgeTimer;
+    private ItemsControl? _edgeList;
+    private int _edgeTicks;
+    private double _edgeRest;
+
+    /// <summary>Scrolls a list while the pointer stays near its edge. True when it does, so nothing there should open.</summary>
+    private bool ScrollAtEdge(ItemsControl list)
+    {
+        if (AppSettings.Current.DragScrollSpeed <= 0) return false;
+        _edgeList = list;
+        if (EdgeSpeed(out _, out _) == 0) return false;
+        if (_edgeTimer is null)
+        {
+            _edgeTimer = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(30) };
+            _edgeTimer.Tick += (_, _) => OnEdgeTick();
+        }
+        if (_edgeTimer.IsEnabled) return true;
+        _edgeTicks = 0;
+        _edgeRest = 0;
+        _edgeTimer.Start();
+        return true;
+    }
+
+    private double EdgeSpeed(out ScrollViewer? viewer, out bool sideways)
+    {
+        viewer = null;
+        sideways = false;
+        if (_edgeList is not { IsVisible: true } list || FindDescendant<ScrollViewer>(list) is not { } sv) return 0;
+        var cursor = CursorPoint();
+        var screen = new Point(cursor.X, cursor.Y);
+        if (!new Rect(list.RenderSize).Contains(list.PointFromScreen(screen))) return 0;
+        // below the column header
+        var view = sv.Template?.FindName("PART_ScrollContentPresenter", sv) as FrameworkElement ?? sv;
+        var at = view.PointFromScreen(screen);
+        viewer = sv;
+        sideways = list is FileListView && PaneOf(list).AppliedMode == ViewMode.List;
+        return sideways ? EdgeScroll.Speed(at.X, view.ActualWidth, sv.HorizontalOffset, sv.ScrollableWidth)
+            : EdgeScroll.Speed(at.Y, view.ActualHeight, sv.VerticalOffset, sv.ScrollableHeight);
+    }
+
+    private void OnEdgeTick()
+    {
+        var speed = EdgeSpeed(out var sv, out var sideways);
+        if (speed == 0 || sv is null) { _edgeTimer!.Stop(); return; }
+        if (_spring.IsResting) { _edgeTicks = 0; return; }
+        if (++_edgeTicks < EdgeWait) return;
+        SmoothScroller.Stop(sv);
+        var delta = speed * EdgePixels * AppSettings.Current.DragScrollSpeed / 100;
+        if (!sideways && VirtualizingPanel.GetScrollUnit(_edgeList!) == ScrollUnit.Item && FindDescendant<VirtualizingWrapPanel>(_edgeList!) is null)
+        {
+            // offsets count rows here
+            _edgeRest += delta / 30;
+            delta = Math.Truncate(_edgeRest);
+            _edgeRest -= delta;
+        }
+        if (sideways) sv.ScrollToHorizontalOffset(sv.HorizontalOffset + delta);
+        else sv.ScrollToVerticalOffset(sv.VerticalOffset + delta);
+    }
+
+    private void EndHold(bool keep)
+    {
+        _holdTimer?.Stop();
+        _edgeTimer?.Stop();
+        _outsideTimer?.Stop();
+        _spring.End(keep);
+    }
+
+    private async void HoldNavigate(TabViewModel tab, Func<Task<ShellLocation?>>? into)
+    {
+        var session = _spring.Session;
+        try
+        {
+            var location = into is null ? null : await into();
+            if (session != _spring.Session || into is not null && location is null || tab.MarkPlace() is not { } place) return;
+            _spring.Remember(tab, () => HoldReturn(tab, place));
+            EndDropSession(); // its row is about to go
+            await (location is null ? tab.GoBackAsync() : tab.NavigateAsync(location));
+        }
+        catch (Exception ex) { ViewModel.ShowNotice(ex.Message); }
+    }
+
+    private async void HoldReturn(TabViewModel tab, TabViewModel.Place place)
+    {
+        try { await tab.ReturnToAsync(place); }
+        catch (Exception ex) { ViewModel.ShowNotice(ex.Message); }
+    }
+
+    private void HoldSwitchTab(TabViewModel tab)
+    {
+        if (!ViewModel.Tabs.Contains(tab)) return;
+        var front = ViewModel.CurrentTab;
+        _spring.Remember(ViewModel, () => { if (front is not null && ViewModel.Tabs.Contains(front)) ViewModel.CurrentTab = front; });
+        ViewModel.CurrentTab = tab;
+    }
+
+    private void HoldExpand(SidebarItem item)
+    {
+        _spring.Remember(item, () => item.IsExpanded = false);
+        item.IsExpanded = true;
+    }
+
+    private void OnBackDragOver(object sender, DragEventArgs e) =>
+        DragOverTarget(e, null, () => null, hold: Tab is { CanGoBack: true } tab ? new Hold(sender, () => HoldNavigate(tab, null)) : null);
 
     private void OnWindowDragOver(object sender, DragEventArgs e)
     {
@@ -324,17 +493,23 @@ public partial class MainWindow
     {
         // The pane under the pointer, which isn't necessarily the active one (dragging from one pane to the other).
         if (PaneOf(sender).Tab is not { Location: { } location } tab) return;
+        var scrolling = ScrollAtEdge((ItemsControl)sender);
         var row = FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject);
         if (row?.DataContext is ItemViewModel item && IsDropTargetItem(item))
         {
             // Hovering the items being dragged: nowhere to drop.
-            if (_dragging?.Contains(item) == true) { DragOverTarget(e, null, () => null); return; }
+            if (_dragging?.Contains(item) == true || IsBeingDragged(item)) { DragOverTarget(e, null, () => null); return; }
             DragOverTarget(e, item, () => item.Entry.GetPidl() is { } p ? (p, false) : null,
-                p => item is { IsFolder: true, Entry.Path: { } path } ? new DropFolder(p, path, item.Name) : null);
+                p => item is { IsFolder: true, Entry.Path: { } path } ? new DropFolder(p, path, item.Name) : null,
+                item.IsFolder && !scrolling ? new Hold(item, () => HoldNavigate(tab, () => MainViewModel.GetBrowseTargetAsync(item))) : null);
             return;
         }
         DragOverTarget(e, tab, () => (location.Pidl, true), FolderOf(location));
     }
+
+    // by path: the rows are new ones once the list was left and came back
+    private static bool IsBeingDragged(ItemViewModel item) =>
+        item.Entry.Path is { } path && _internalDragPaths?.Contains(path, StringComparer.OrdinalIgnoreCase) == true;
 
     private static Func<Pidl, DropFolder?> FolderOf(ShellLocation location) =>
         p => location is { IsFileSystemFolder: true, FileSystemPath: { } path } ? new DropFolder(p, path, location.DisplayName) : null;
@@ -344,9 +519,10 @@ public partial class MainWindow
     private void OnSidebarDragOver(object sender, DragEventArgs e)
     {
         var row = FindAncestor<TreeViewItem>(e.OriginalSource as DependencyObject);
-        if (row?.DataContext is not SidebarFolder folder) { DragOverTarget(e, null, () => null); return; }
+        var hold = !ScrollAtEdge(Sidebar) && row?.DataContext is SidebarItem { IsExpanded: false, Children.Count: > 0 } item ? new Hold(item, () => HoldExpand(item)) : null;
+        if (row?.DataContext is not SidebarFolder folder) { DragOverTarget(e, null, () => null, hold: hold); return; }
         DragOverTarget(e, folder, () => ShellNative.TryParse(folder.Target) is { } p ? (p, false) : null,
-            p => folder.FileSystemPath is { } path && folder is not SidebarDrive { HasSpaceInfo: false } ? new DropFolder(p, path, folder.Name) : null);
+            p => folder.FileSystemPath is { } path && folder is not SidebarDrive { HasSpaceInfo: false } ? new DropFolder(p, path, folder.Name) : null, hold);
     }
 
     private void OnSidebarDrop(object sender, DragEventArgs e) => DropOnTarget(e);
@@ -355,32 +531,25 @@ public partial class MainWindow
     {
         var row = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
         if (row?.DataContext is not TabViewModel { Location: { } location } tab) { DragOverTarget(e, null, () => null); return; }
-        DragOverTarget(e, tab, () => (location.Pidl, true), FolderOf(location));
-
-        // Hovering a tab for a moment switches to it, so you can drop into a specific folder there (as in Explorer).
-        if (ReferenceEquals(tab, ViewModel.SelectedTab) || ReferenceEquals(tab, _tabSwitchCandidate)) return;
-        _tabSwitchCandidate = tab;
-        _tabSwitchTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(700), DispatcherPriority.Input, (_, _) =>
-        {
-            _tabSwitchTimer!.Stop();
-            if (_tabSwitchCandidate is { } t && ViewModel.Tabs.Contains(t)) ViewModel.SelectedTab = t;
-            _tabSwitchCandidate = null;
-        }, Dispatcher);
-        _tabSwitchTimer.Stop();
-        _tabSwitchTimer.Start();
+        DragOverTarget(e, tab, () => (location.Pidl, true), FolderOf(location),
+            ReferenceEquals(tab, ViewModel.CurrentTab) ? null : new Hold(tab, () => HoldSwitchTab(tab)));
     }
 
     private void OnTabStripDrop(object sender, DragEventArgs e) => DropOnTarget(e);
 
     private void OnAddressBarDragOver(object sender, DragEventArgs e)
     {
-        if (FindAncestor<Button>(e.OriginalSource as DependencyObject)?.DataContext is not BreadcrumbSegment { Location: var location } segment
-            || !ShellDragDrop.CrumbAcceptsDrop(location, _internalDragPaths))
+        if (FindAncestor<Button>(e.OriginalSource as DependencyObject)?.DataContext is not BreadcrumbSegment { Location: var location } segment)
         {
             DragOverTarget(e, null, () => null);
             return;
         }
-        DragOverTarget(e, segment, () => (location.Pidl, false), FolderOf(location));
+        // also where a drop is refused, to reach what is inside
+        var hold = Tab is { Location: { } here } tab && !location.IsSameAs(here)
+            ? new Hold(segment, () => HoldNavigate(tab, () => Task.FromResult<ShellLocation?>(location))) : null;
+        if (ShellDragDrop.CrumbAcceptsDrop(location, _internalDragPaths))
+            DragOverTarget(e, segment, () => (location.Pidl, false), FolderOf(location), hold);
+        else DragOverTarget(e, null, () => null, hold: hold);
     }
 
     private void OnAddressBarDrop(object sender, DragEventArgs e) => DropOnTarget(e);
