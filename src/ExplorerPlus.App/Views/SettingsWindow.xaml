@@ -77,7 +77,7 @@
                     <CheckBox Content="Smooth scrolling" IsChecked="{Binding SmoothScrolling}" Margin="0" />
                     <TextBlock Text="The mouse wheel and Page Up / Page Down glide to where they go instead of jumping. Follows Windows' animation effects setting." Style="{StaticResource Hint}" />
                     <CheckBox Content="Animations" IsChecked="{Binding Animations}" />
-                    <TextBlock Text="A folder's items slide in from the side you came from. Opening is as fast as without. Follows Windows' animation effects setting." Style="{StaticResource Hint}" />
+                    <TextBlock Text="A folder's items slide in from the side you came from, and items move to their new places when the list changes. Nothing waits for them. Follows Windows' animation effects setting." Style="{StaticResource Hint}" />
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource Card}">

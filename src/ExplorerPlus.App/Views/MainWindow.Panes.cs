@@ -26,6 +26,7 @@ public partial class MainWindow
         public Rectangle Marquee { get; } = marquee;
         public Border Host { get; } = host;
         public bool IsRight { get; } = isRight;
+        public ListMotion Motion { get; } = new(list);
         public required GridView DetailsView { get; init; }
         public Dictionary<string, GridViewColumn> ColumnCache { get; } = new(StringComparer.OrdinalIgnoreCase);
         public TabViewModel? Tab { get; set; }
@@ -72,6 +73,7 @@ public partial class MainWindow
         });
         pane.RenameRequested = item => BeginRename(pane, item);
         pane.TabChanged = (s, e) => OnPaneTabPropertyChanged(pane, s, e);
+        list.AddHandler(VirtualizingWrapPanel.ReflowingEvent, new RoutedEventHandler((_, _) => BeforeItemsMove(pane, resized: true)));
         list.View = pane.DetailsView;
         InitColumns(pane);
         return pane;
@@ -94,6 +96,8 @@ public partial class MainWindow
             old.ScrollToOffsetRequested -= pane.ScrollToOffsetRequested;
             old.ReadScrollOffset = null;
             old.HoldScroll = null;
+            old.ItemsChanging = null;
+            pane.Motion.Stop();
             old.RenameRequested -= pane.RenameRequested;
             old.PropertyChanged -= pane.TabChanged;
             SmoothScroller.Stop(ScrollViewerOf(pane.List));
@@ -117,6 +121,7 @@ public partial class MainWindow
         tab.ScrollToOffsetRequested += pane.ScrollToOffsetRequested;
         tab.ReadScrollOffset = () => ScrollViewerOf(pane.List)?.VerticalOffset ?? 0;
         tab.HoldScroll = () => ScrollHold.Take(pane.List);
+        tab.ItemsChanging = () => BeforeItemsMove(pane);
         tab.RenameRequested += pane.RenameRequested;
         tab.PropertyChanged += pane.TabChanged;
         ApplyNameCell(pane, tab);

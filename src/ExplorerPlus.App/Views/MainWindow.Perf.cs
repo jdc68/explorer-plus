@@ -63,6 +63,8 @@ public partial class MainWindow
         return done.Task;
     }
 
+    internal bool PerfMoving => _active.Motion.IsRunning;
+
     internal string PerfView() => ScrollViewerOf(FileList) is { } sv ? $"{_active.AppliedMode} {SmoothScroller.For(sv).Shown()}" : "no scroll viewer";
 
     internal void SetFilterBoxText(string text) => FilterBox.Text = text;

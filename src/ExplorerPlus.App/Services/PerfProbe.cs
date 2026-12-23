@@ -39,6 +39,7 @@ public static class PerfProbe
             if (Mode == "load") await MeasureLoadsAsync(window, result, 5);
             if (Mode == "tree") await MeasureTreeAsync(window, result);
             if (Mode == "motion") await MeasureMotionAsync(window, result);
+            if (Mode == "changes") await MeasureChangesAsync(window, result);
             if (Mode == "list") await MeasureListAsync(window, result);
         }
         catch (Exception ex) { result["error"] = ex.ToString(); }
@@ -194,6 +195,58 @@ public static class PerfProbe
         }
         finally { AppSettings.Current.Animations = before; }
         result["motion"] = runs;
+    }
+
+    // rows and icons moving to new places, with animations on and off in turn
+    private static async Task MeasureChangesAsync(MainWindow window, Dictionary<string, object?> result)
+    {
+        var tab = window.PerfTab!;
+        var (animations, expand) = (AppSettings.Current.Animations, AppSettings.Current.ExpandFolders);
+        AppSettings.Current.ExpandFolders = true;
+        var folder = Path.Combine(Root!, "changes");
+        Directory.CreateDirectory(Path.Combine(folder, "a"));
+        for (var i = 0; i < 12; i++) File.WriteAllText(Path.Combine(folder, "a", $"in{i}.txt"), "");
+        for (var i = 0; i < 200; i++) File.WriteAllText(Path.Combine(folder, $"f{i:000}.txt"), new string('x', i * 7919 % 200));
+        var width = window.Width;
+        var runs = new List<object>();
+        try
+        {
+            async Task Run(string what, Func<Task> change)
+            {
+                for (var i = 0; i < 12; i++)
+                {
+                    AppSettings.Current.Animations = i % 4 is 0 or 3;
+                    var frames = new List<double>();
+                    var watch = Stopwatch.StartNew();
+                    EventHandler tick = (_, _) => { if (frames.Count == 0 || watch.Elapsed.TotalMilliseconds > frames[^1]) frames.Add(watch.Elapsed.TotalMilliseconds); };
+                    var started = Stopwatch.GetTimestamp();
+                    await change();
+                    var ms = Stopwatch.GetElapsedTime(started, await WithTimeout(window.PerfLaidOutAsync(), 5)).TotalMilliseconds;
+                    var moving = window.PerfMoving;
+                    System.Windows.Media.CompositionTarget.Rendering += tick;
+                    await Task.Delay(250);
+                    System.Windows.Media.CompositionTarget.Rendering -= tick;
+                    var gaps = frames.Zip(frames.Skip(1), (a, b) => b - a).Order().ToList();
+                    runs.Add(new { what, on = AppSettings.Current.Animations, moving, ms, medianFrameMs = gaps.Count == 0 ? 0 : gaps[gaps.Count / 2], worstFrameMs = gaps.Count == 0 ? 0 : gaps[^1] });
+                    await Task.Delay(400);
+                }
+            }
+            await Navigate(tab, await Resolve(folder));
+            tab.SetViewMode(ViewMode.Details);
+            await Task.Delay(1000);
+            await Run("expand", () => tab.ToggleExpandedAsync(tab.Items.First(i => i.Name == "a")));
+            tab.SetViewMode(ViewMode.SmallIcons);
+            await Task.Delay(1000);
+            await Run("sort", () => { tab.SortBy(tab.SortKey == "Name" ? "Size" : "Name"); return Task.CompletedTask; });
+            await Run("resize", () => { window.Width = window.Width == width ? width - 260 : width; return Task.CompletedTask; });
+        }
+        finally
+        {
+            window.Width = width;
+            (AppSettings.Current.Animations, AppSettings.Current.ExpandFolders) = (animations, expand);
+            Directory.Delete(folder, true);
+        }
+        result["changes"] = runs;
     }
 
     private static async Task MeasureMenusAsync(MainWindow window, Dictionary<string, object?> result, int count)

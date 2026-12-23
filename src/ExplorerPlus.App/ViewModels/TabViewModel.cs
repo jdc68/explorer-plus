@@ -371,6 +371,8 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
     public event Action<Arrival>? Arrived;
 
     private Arrival _arrival;
+    private bool _opening;
+    private string _shownFilter = "";
     private long _navigatedAt;
 
     /// <summary>Raised when an item should enter inline rename (new folder, F2).</summary>
@@ -792,6 +794,7 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
         IsLoading = true;
         Error = null;
         _dirtyDuringLoad = false;
+        _opening = clearFirst;
         if (clearFirst)
         {
             ScrollToTopRequested?.Invoke();
@@ -857,6 +860,7 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
             if (ReferenceEquals(_loadCts, cts))
             {
                 IsLoading = false;
+                _opening = false;
                 OnPropertyChanged(nameof(ShowEmptyMessage));
                 if (_dirtyDuringLoad) ScheduleRefresh();
                 if (_goneDuringLoad is { } gone)
@@ -959,7 +963,12 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
         var kept = true;
         // rows that didn't move aren't rebuilt; group headers change only through a reset (I29)
         if (groupBy is not null) Items.ReplaceAll(result);
-        else if (!Items.SequenceEqual(result)) kept = Items.Update(result, SingleChangeLimit);
+        else if (!Items.SequenceEqual(result))
+        {
+            if (filter == _shownFilter) BeforeItemsChange();
+            kept = Items.Update(result, SingleChangeLimit);
+        }
+        _shownFilter = filter;
         OnPropertyChanged(nameof(ShowEmptyMessage));
         UpdateStatus();
         putBack?.Invoke();
@@ -969,6 +978,11 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
         _selectsInPlace = putBack is not null;
         if (toSelect is { Count: > 0 }) SelectionRequested?.Invoke(toSelect);
         _selectsInPlace = false;
+    }
+
+    private void BeforeItemsChange()
+    {
+        if (!_opening) ItemsChanging?.Invoke();
     }
 
     private sealed record SortedKey(int AllVersion, SortColumn Column, bool Ascending, string? Property, string? GroupBy, bool ShowHidden, bool ShowProtected);
@@ -1323,7 +1337,11 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
         var tree = _expanded.Count > 0;
         if (_byName.TryGetValue(entry.Name, out var vm))
         {
-            if (!tree) Items.Remove(vm);
+            if (!tree)
+            {
+                BeforeItemsChange();
+                Items.Remove(vm);
+            }
             vm.Update(entry);
             if (!vm.IsFolder) Forget(entry.Path);
             _allVersion++;
@@ -1373,6 +1391,7 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
             var mid = (lo + hi) / 2;
             if (comparer.Compare(Items[mid], vm) <= 0) lo = mid + 1; else hi = mid;
         }
+        BeforeItemsChange();
         Items.Insert(lo, vm);
     }
 
@@ -1388,7 +1407,11 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
             Forget(path);
             _ = ApplyTreeAsync();
         }
-        else Items.Remove(vm);
+        else
+        {
+            BeforeItemsChange();
+            Items.Remove(vm);
+        }
         OnPropertyChanged(nameof(ShowEmptyMessage));
         UpdateStatus();
     }
@@ -1420,6 +1443,7 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
         _all.RemoveAll(set.Contains);
         foreach (var vm in gone)
             if (_byName.TryGetValue(vm.Name, out var known) && known == vm) _byName.Remove(vm.Name);
+        BeforeItemsChange();
         Items.Update(Items.Where(i => !set.Contains(i)).ToList(), SingleChangeLimit);
         OnPropertyChanged(nameof(ShowEmptyMessage));
         UpdateStatus();

@@ -4,7 +4,7 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 ## Status (23 Dec 2026)
 
-- **Now:** I76, animations. Stage 1 (folders slide in) is done (0.1.93, not released, as are 0.1.91 and 0.1.92; the user asked for commit and push only). Next is stage 2, in a new session (the user, 23 Dec 2026).
+- **Now:** I76, animations. Stage 1 (folders slide in, 0.1.93) and stage 2 (rows and icons move to their new places, 0.1.94) are built. 0.1.91 to 0.1.93 aren't released; the user asked for commit and push only. Next is stage 3.
 - **Next, in the order chosen with the user (11 Dec 2026; specs at the top of section 6):** the rest of I76 (put before I63 by the user, 23 Dec 2026), then I63 safe eject with the name of the program that holds the drive.
 - **Backlog, far off:** I41 and I48 (tabs) and I47 (the text viewer), from the comparison with another file manager (section 6).
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
@@ -161,7 +161,8 @@ Looked at and not chosen by the user (11 Dec 2026): duplicating a file inside it
 - Rules: a result never waits for an animation; only render transforms and opacity move, never a layout size; only what is on screen; 80 to 180 ms with an ease-out; quick repeats aren't animated. Left out on purpose: context menus (I15 took their fade out), filtering while typing, hover on rows, rows appearing one after another, native previews (WPF can't move that window).
 - Stage 1, built: a folder's items slide 14 px in 160 ms, from the right going deeper or to another place, from the left on Back, from above on Up or a click on a parent in the address bar. Nothing slides on a refresh, a search, or a navigation within 300 ms of the last. The shift is set before the first rows are drawn, and it moves by at most 25 ms a frame, so a stall pauses it instead of skipping it. Settings ▸ General ▸ "Animations" (on by default); off too with Windows' animation effects off or without a GPU (remote desktop) (`Views/Motion`, `SmoothScroller.EnterFrom`, `TabViewModel.Arrived`).
 - Stage 1, measured (`EXPLORERPLUS_PERF_MODE=motion` and `load`): the old and the new build in turn, first rows of 10,000 files 89 and 81 ms, of 100,000 files 88 and 89 ms (median of 10 each, OBS open): no difference beyond the noise. Frames 6.9 ms (the 144 Hz rate), with one of about 20 to 30 ms per slide from the load itself. `Rendered()` in the probe reads later while a slide runs, because WPF draws another frame first; compare by the first layout with rows.
-- Stage 2: expanding a folder in the list (rows below part, the chevron turns), items deleted, pasted or created, icons moving to new places on a resize or a sort.
+- Stage 2, built: rows and icons that are on screen slide from where they were to their new places in 160 ms, new ones fade in, and a folder's chevron turns. It covers expanding and collapsing, items deleted, pasted or created, a sort, a refresh, and icons changing lines on a resize. The tab says that the items are about to change (`TabViewModel.ItemsChanging`), or the icon panel that its lines are (`VirtualizingWrapPanel.Reflowing`); `Views/ListMotion` notes the places, waits for the layout and shifts the rows back by the difference. Changes before the next frame are one move, and a change during a move goes on from where the rows are. Files that keep coming for over half a second stop the motion. Not animated: opening a folder, typing a filter, grouped lists (their headers would jump), deleted rows (gone at once, the rest close up), and after a sort the rows that weren't on screen.
+- Stage 2, measured (`EXPLORERPLUS_PERF_MODE=changes`, animations on and off in turn, median of 5 each): from the change to the first layout 15 and 13 ms for expanding 12 rows, 48 and 66 ms for a sort of 200 small icons, 20 and 9 ms for a resize that changes the lines. Frames 7 ms while it moves, the worst 20 to 30 ms with animations on or off. Typing a filter and scrolling cost the same as before.
 - Stage 3: tabs (the active line slides, neighbours part while dragging), the palette, Quick Look, the shelf, drop targets.
 - Stage 4, only if the numbers allow: thumbnails fading in over the icon, not while scrolling.
 
@@ -211,6 +212,7 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
   - A real app's "Show in folder" when the folder is open in a background tab or a right pane: it should switch to it, not open a new tab [I25].
   - A real app's "Show in folder" for a folder that isn't open: a new window, the active tab left alone [I26].
 - **Lists and views:**
+  - How rows and icons moving to new places look and feel in daily use: a paste of many files, deleting several, a sort, dragging the window's edge in icon view [I76]. Only expanding and collapsing were seen in screenshots.
   - Drag and drop, marquee, the header column menu, zoom and collapsing groups [M2].
   - The scroll reset in icon views [I2].
   - Grouping by the pictures' Date column, and editing view-rule extensions in Settings [I3].
@@ -330,7 +332,7 @@ src/ExplorerPlus.Core          no WPF
   Threading/                   StaWorkerPool
 src/ExplorerPlus.App           WPF, .NET 10 Fluent theme; Program (single instance before WPF), App
   Views/                       MainWindow (+ .Tabs, .Panes, .Commands, .Columns, .DragDrop, .Perf, .InUse), FileListView,
-                               VirtualizingWrapPanel, SmoothScroller, Motion (whether animations run), ScrollHold (keeps the rows on screen in place), AddressBar, EditBoxMenu, NameBlock (matched letters), DropMark (sidebar drop highlight), BreadcrumbPanel, PreviewHost,
+                               VirtualizingWrapPanel, SmoothScroller, Motion (whether animations run), ListMotion (rows and icons slide to new places), ChevronBlock, ScrollHold (keeps the rows on screen in place), AddressBar, EditBoxMenu, NameBlock (matched letters), DropMark (sidebar drop highlight), BreadcrumbPanel, PreviewHost,
                                HoverPreview + HoverPopup, QuickLookWindow, BatchRenameWindow, CompareWindow,
                                InUseWindow, DiskUsageWindow + DiskCharts, ShelfWindow, SettingsWindow, PromptWindow,
                                CopyProgressWindow, VerifyWindow, QuitWaitWindow; Themes/FileList.xaml

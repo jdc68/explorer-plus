@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace ExplorerPlus.App.Views;
 
@@ -42,6 +43,12 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
     private Point _offset;
     private int _itemCount;
     private (int First, int Last) _realized = (0, -1);
+
+    private bool _fresh = true;
+
+    /// <summary>The panel got wider or narrower and its items are about to move to other lines.</summary>
+    public static readonly RoutedEvent ReflowingEvent = EventManager.RegisterRoutedEvent("Reflowing", RoutingStrategy.Bubble,
+        typeof(RoutedEventHandler), typeof(VirtualizingWrapPanel));
 
     private bool Horizontal => Orientation == Orientation.Horizontal;
 
@@ -104,7 +111,10 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         var viewport = new Size(
             double.IsInfinity(availableSize.Width) ? ItemWidth * 4 : availableSize.Width,
             double.IsInfinity(availableSize.Height) ? ItemHeight * 4 : availableSize.Height);
+        var perLine = ItemsPerLine;
         UpdateScrollInfo(viewport);
+        if (_fresh) _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => _fresh = false);
+        else if (ItemsPerLine != perLine) RaiseEvent(new RoutedEventArgs(ReflowingEvent));
 
         if (!IsItemsHost) return viewport;
         _ = InternalChildren; // connects the generator, or a panel made after its items arrived stays blank (#4)
@@ -186,6 +196,9 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
             case NotifyCollectionChangedAction.Replace:
             case NotifyCollectionChangedAction.Move:
                 RemoveInternalChildRange(args.Position.Index, args.ItemUICount);
+                break;
+            case NotifyCollectionChangedAction.Reset:
+                _fresh = true; // these items haven't been on screen yet
                 break;
         }
         base.OnItemsChanged(sender, args);

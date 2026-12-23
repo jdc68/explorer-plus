@@ -42,6 +42,9 @@ public sealed partial class TabViewModel
     // the pane notes what is on screen and returns how to put it back
     public Func<Action?>? HoldScroll { get; set; }
 
+    // called right before the listed items change; not while a folder opens or the filter is typed
+    public Action? ItemsChanging { get; set; }
+
     // the selection asked for right now must not scroll the list
     public bool SelectsInPlace => _selectsInPlace;
 

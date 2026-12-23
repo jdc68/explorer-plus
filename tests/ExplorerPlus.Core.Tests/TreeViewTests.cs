@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using ExplorerPlus.App.Services;
 using ExplorerPlus.App.ViewModels;
@@ -288,6 +289,84 @@ public sealed class TreeViewTests : IDisposable
         }
         finally { window.Close(); }
     });
+
+    [Fact]
+    public void Rows_slide_to_their_new_places_and_come_to_rest() => WithMotion(ViewMode.Details, (tab, list, motion) =>
+    {
+        double Shift(string name) => RowOf(list, tab, name).RenderTransform is TranslateTransform t ? t.Y : 0;
+        var height = RowOf(list, tab, "b").ActualHeight;
+
+        Expand(tab, "a");
+        list.UpdateLayout();
+        Assert.InRange(Shift("b"), -4 * height - 0.1, -2 * height); // a frame or two may have run
+        Assert.Equal(0, Shift("a"));
+        Assert.InRange(RowOf(list, tab, "x.txt").Opacity, 0, 0.5);
+        PumpUntil(() => !motion.IsRunning);
+        Assert.Equal(0, Shift("b"));
+        Assert.Equal(1, RowOf(list, tab, "x.txt").Opacity);
+
+        Wait(tab.CollapseAsync(Row(tab, "a")));
+        list.UpdateLayout();
+        Assert.InRange(Shift("b"), 2 * height, 4 * height + 0.1);
+        motion.Stop();
+        Assert.Equal(0, Shift("b"));
+
+        tab.SortBy("Name", ascending: false);
+        list.UpdateLayout();
+        Assert.True(motion.IsRunning);
+        motion.Stop();
+
+        // typing a filter and opening a folder show the result at once
+        tab.FilterText = "b";
+        list.UpdateLayout();
+        Assert.False(motion.IsRunning);
+        tab.FilterText = "";
+        list.UpdateLayout();
+        Assert.False(motion.IsRunning);
+        Go(tab, Path.Combine(_root, "a"));
+        list.UpdateLayout();
+        Assert.False(motion.IsRunning);
+    });
+
+    [Fact]
+    public void Icons_slide_when_the_list_gets_narrower_but_not_when_it_opens() => WithMotion(ViewMode.SmallIcons, (tab, list, motion) =>
+    {
+        Assert.False(motion.IsRunning);
+        list.Width = 250;
+        list.UpdateLayout();
+        Assert.True(motion.IsRunning);
+        var shift = (TranslateTransform)RowOf(list, tab, "file.txt").RenderTransform;
+        Assert.Equal(200, shift.X, 1);
+        Assert.Equal(-30, shift.Y, 1);
+        PumpUntil(() => !motion.IsRunning);
+        Assert.Equal(0, shift.X);
+    });
+
+    private void WithMotion(ViewMode mode, Action<TabViewModel, FileListView, ListMotion> test) => WithTab(tab =>
+    {
+        var icons = mode != ViewMode.Details;
+        var panel = new FrameworkElementFactory(icons ? typeof(VirtualizingWrapPanel) : typeof(VirtualizingStackPanel));
+        if (icons)
+        {
+            panel.SetValue(VirtualizingWrapPanel.ItemWidthProperty, 100.0);
+            panel.SetValue(VirtualizingWrapPanel.ItemHeightProperty, 30.0);
+        }
+        var list = new FileListView { ItemsSource = tab.Items, DisplayMemberPath = "Name", ItemsPanel = new ItemsPanelTemplate(panel), Width = 380 };
+        var motion = new ListMotion(list);
+        tab.ItemsChanging = () => motion.BeforeChange();
+        list.AddHandler(VirtualizingWrapPanel.ReflowingEvent, new RoutedEventHandler((_, _) => motion.BeforeChange(resized: true)));
+        var window = new Window { Content = list, Width = 500, Height = 500, Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false };
+        window.Show();
+        try
+        {
+            Pump();
+            test(tab, list, motion);
+        }
+        finally { window.Close(); }
+    });
+
+    private static ListViewItem RowOf(ListView list, TabViewModel tab, string name) =>
+        (ListViewItem)list.ItemContainerGenerator.ContainerFromItem(Row(tab, name));
 
     private void Make(params string[] files)
     {

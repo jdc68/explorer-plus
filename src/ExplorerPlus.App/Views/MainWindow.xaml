@@ -423,16 +423,12 @@
         <DataTemplate x:Key="TreeNameCell" DataType="{x:Type vm:ItemViewModel}">
             <DockPanel>
                 <Border DockPanel.Dock="Left" Tag="Chevron" Width="20" Margin="{Binding TreeIndent}" Background="Transparent">
-                    <TextBlock FontFamily="{StaticResource IconFont}" FontSize="10" IsHitTestVisible="False"
+                    <views:ChevronBlock FontFamily="{StaticResource IconFont}" FontSize="10" IsHitTestVisible="False"
                                HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Text" Value="&#xE76C;" />
+                        <views:ChevronBlock.Style>
+                            <Style TargetType="views:ChevronBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
-                                        <Setter Property="Text" Value="&#xE70D;" />
-                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
                                         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
                                     </DataTrigger>
@@ -441,8 +437,8 @@
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                        </views:ChevronBlock.Style>
+                    </views:ChevronBlock>
                 </Border>
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource NameCell}" Focusable="False" />
             </DockPanel>

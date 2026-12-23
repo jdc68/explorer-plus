@@ -358,6 +358,7 @@ public partial class MainWindow : Window
         var grouped = pane.Tab?.GroupBy is not null;
         if (pane.AppliedMode == mode && pane.AppliedGrouped == grouped) return;
         var keep = list.SelectedItem;
+        pane.Motion.Stop();
         pane.AppliedMode = mode;
         pane.AppliedGrouped = grouped;
         ApplyGrouping(pane, mode);
@@ -442,6 +443,12 @@ public partial class MainWindow : Window
         };
         if (x == 0 && y == 0) SmoothScroller.Stop(sv);
         else SmoothScroller.For(sv).EnterFrom(x, y);
+    }
+
+    private static void BeforeItemsMove(FilePane pane, bool resized = false)
+    {
+        if (Motion.IsOn && pane.List.IsVisible) pane.Motion.BeforeChange(resized);
+        else pane.Motion.Stop();
     }
 
     // Pixel units, so the offset can move in between rows; grouped lists need them anyway
