@@ -402,13 +402,18 @@ public sealed class ItemViewModel : ObservableObject
                     if (image is null || size != _imageSize || DrawnFolder) return;
                     _thumb = image;
                     _thumbFor = pixels;
+                    ThumbnailArriving = true;
                     OnPropertyChanged(nameof(LargeImage));
+                    ThumbnailArriving = false;
                 }, () => _thumbRequested = false);
             }
             if (_entry.NeedsRealIcon && !_realIconRequested) RequestRealIcon();
             return IconCache.Get(_iconIndex, pixels);
         }
     }
+
+    // the image changes because its thumbnail came, not because the row shows another item
+    public bool ThumbnailArriving { get; private set; }
 
     private bool DrawnFolder => _entry.IsFolder && FolderIcon.Replaces(_iconIndex);
 

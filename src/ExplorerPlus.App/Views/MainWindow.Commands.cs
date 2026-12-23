@@ -30,6 +30,7 @@ public partial class MainWindow
         PaletteBox.Text = "";
         FilterPalette();
         PalettePopup.IsOpen = true;
+        Motion.Appear(PalettePopup.Child, y: -8);
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { PaletteBox.Focus(); Keyboard.Focus(PaletteBox); });
     }
 

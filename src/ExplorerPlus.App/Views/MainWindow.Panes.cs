@@ -57,6 +57,7 @@ public partial class MainWindow
         _left = CreatePane(LeftList, LeftMarquee, LeftPaneHost, false);
         _right = CreatePane(RightList, RightMarquee, RightPaneHost, true);
         _active = _left;
+        _tabMotion = new TabMotion(TabStrip);
     }
 
     private FilePane CreatePane(FileListView list, Rectangle marquee, Border host, bool right)
@@ -74,6 +75,10 @@ public partial class MainWindow
         pane.RenameRequested = item => BeginRename(pane, item);
         pane.TabChanged = (s, e) => OnPaneTabPropertyChanged(pane, s, e);
         list.AddHandler(VirtualizingWrapPanel.ReflowingEvent, new RoutedEventHandler((_, _) => BeforeItemsMove(pane, resized: true)));
+        list.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        {
+            if (e.VerticalChange != 0 || e.HorizontalChange != 0) Motion.NoteScroll();
+        }));
         list.View = pane.DetailsView;
         InitColumns(pane);
         return pane;

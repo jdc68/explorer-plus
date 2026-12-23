@@ -184,6 +184,71 @@ public class ViewTests
     });
 
     [Fact]
+    public void Tabs_slide_to_their_new_places_with_the_active_line() => RunSta(() =>
+    {
+        if (!Motion.IsOn) return; // animation effects off, or no GPU
+        var template = new ControlTemplate(typeof(ListBoxItem));
+        var root = new FrameworkElementFactory(typeof(Grid));
+        var line = new FrameworkElementFactory(typeof(Border), "Line");
+        line.SetValue(FrameworkElement.WidthProperty, 100.0);
+        line.SetValue(FrameworkElement.HeightProperty, 20.0);
+        root.AppendChild(line);
+        template.VisualTree = root;
+        var tabs = new System.Collections.ObjectModel.ObservableCollection<string> { "a", "b", "c" };
+        var row = new FrameworkElementFactory(typeof(StackPanel));
+        row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        var strip = new ListBox
+        {
+            ItemsSource = tabs, SelectedItem = "a", ItemsPanel = new ItemsPanelTemplate(row),
+            ItemContainerStyle = new Style(typeof(ListBoxItem)) { Setters = { new Setter(Control.TemplateProperty, template) } },
+        };
+        var motion = new TabMotion(strip);
+        var window = new Window { Content = strip, Width = 600, Height = 200, Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false };
+        window.Show();
+        try
+        {
+            Pump();
+            ListBoxItem Row(string tab) => (ListBoxItem)strip.ItemContainerGenerator.ContainerFromItem(tab);
+            double Shift(string tab) => Row(tab).RenderTransform is TranslateTransform t ? t.X : 0;
+
+            motion.BeforeMove();
+            tabs.Move(0, 1);
+            strip.UpdateLayout();
+            Pump(); // the first frame
+            Assert.InRange(Shift("b"), 5, 101);
+            Assert.InRange(Shift("a"), -101, -5);
+            Assert.Equal(0, Shift("c"));
+            PumpFor(TimeSpan.FromMilliseconds(500));
+            Assert.Equal(0, Shift("b"));
+
+            strip.SelectedItem = "b";
+            Pump();
+            strip.SelectedItem = "c";
+            strip.InvalidateArrange(); // the real template shows its line, which lays out
+            strip.UpdateLayout();
+            Pump();
+            var moved = (TransformGroup)((Border)Row("c").Template.FindName("Line", Row("c"))).RenderTransform;
+            Assert.InRange(((TranslateTransform)moved.Children[1]).X, -201, -20);
+            PumpFor(TimeSpan.FromMilliseconds(500));
+            Assert.True(moved.Value.IsIdentity);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void A_drop_mark_fades_in_and_leaves_the_border_as_it_was() => RunSta(() =>
+    {
+        var border = new Border();
+        border.Resources["SubtleFillColorTertiaryBrush"] = Brushes.Gray;
+        border.Resources["AccentFillColorDefaultBrush"] = Brushes.Blue;
+        DropMark.SetIsOn(border, true);
+        if (Motion.IsOn) Assert.Equal(Colors.Blue, ((SolidColorBrush)border.BorderBrush).Color);
+        DropMark.SetIsOn(border, false);
+        Assert.Null(border.BorderBrush);
+        Assert.Null(border.Background);
+    });
+
+    [Fact]
     public void Smooth_scrolling_extends_moves_and_slides_back_to_rest() => RunSta(() =>
     {
         var list = new ListBox { ItemsSource = Enumerable.Range(0, 2000).Select(i => $"item {i}").ToList() };

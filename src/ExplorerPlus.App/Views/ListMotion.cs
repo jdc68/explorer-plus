@@ -107,7 +107,7 @@ public sealed class ListMotion(ListView list)
             else if (above is { } up && at.Y < top) from = up;
             else if (below is { } down && at.Y > bottom) from = down;
             if (from.Length < 0.5 && opacity >= 1) continue;
-            _moves.Add(new Move(row, item, ShiftOf(row), from, opacity));
+            _moves.Add(new Move(row, item, Motion.ShiftOf(row), from, opacity));
         }
         if (_moves.Count == 0) return;
 
@@ -183,14 +183,6 @@ public sealed class ListMotion(ListView list)
 
     private static Point ShownAt(ListViewItem row) =>
         row.RenderTransform is TranslateTransform { IsFrozen: false } shift ? At(row) + new Vector(shift.X, shift.Y) : At(row);
-
-    // stays on the row: a new transform costs an arrange, moving this one doesn't
-    private static TranslateTransform ShiftOf(ListViewItem row)
-    {
-        if (row.RenderTransform is TranslateTransform { IsFrozen: false } shift) return shift;
-        row.RenderTransform = shift = new TranslateTransform();
-        return shift;
-    }
 
     private static string KeyOf(ItemViewModel item) => item.Entry.Path ?? item.Name;
 }

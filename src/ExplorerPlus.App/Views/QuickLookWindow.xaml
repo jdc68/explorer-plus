@@ -15,7 +15,7 @@
             <TextBlock Text="{Binding Message}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16"
                        TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                        Visibility="{Binding ShowMessage, Converter={StaticResource BoolToVis}}" />
-            <Image Source="{Binding PreviewImage}" Margin="16" Stretch="Uniform" StretchDirection="DownOnly"
+            <Image x:Name="Picture" Source="{Binding PreviewImage}" Margin="16" Stretch="Uniform" StretchDirection="DownOnly"
                    RenderOptions.BitmapScalingMode="HighQuality"
                    Visibility="{Binding ShowImage, Converter={StaticResource BoolToVis}}" />
             <TextBox Text="{Binding PreviewText, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="False"

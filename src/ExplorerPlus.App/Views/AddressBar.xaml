@@ -51,6 +51,7 @@
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
                                         <Setter TargetName="DropMark" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="DropMark" Property="views:DropMark.IsOn" Value="True" />
                                     </DataTrigger>
                                 </DataTemplate.Triggers>
                             </DataTemplate>

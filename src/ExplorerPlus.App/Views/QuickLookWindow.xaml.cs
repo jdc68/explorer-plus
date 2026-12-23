@@ -9,6 +9,8 @@ namespace ExplorerPlus.App.Views;
 public partial class QuickLookWindow : Window
 {
     private readonly TabViewModel _tab;
+    private bool _pictureGone = true;
+    private long _pictureAt;
     private readonly PaneViewModel _preview = new(quickLook: true);
 
     public QuickLookWindow(Window owner, TabViewModel tab)
@@ -52,9 +54,21 @@ public partial class QuickLookWindow : Window
 
     private void OnPreviewChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(PaneViewModel.PreviewImage)) FadePicture();
         if (e.PropertyName != nameof(PaneViewModel.HandlerTarget)) return;
         if (_preview.HandlerTarget is { } target) Host.Show(target);
         else Host.Clear();
+    }
+
+    // the first picture of each item, but not while an arrow key is held
+    private void FadePicture()
+    {
+        if (_preview.PreviewImage is null) { _pictureGone = true; return; }
+        if (!_pictureGone) return;
+        _pictureGone = false;
+        var now = Environment.TickCount64;
+        if (now - _pictureAt > 300) Motion.Appear(Picture, ms: 120);
+        _pictureAt = now;
     }
 
     private void OnTabChanged(object? sender, PropertyChangedEventArgs e)

@@ -39,6 +39,7 @@ public static class PerfProbe
             if (Mode == "load") await MeasureLoadsAsync(window, result, 5);
             if (Mode == "tree") await MeasureTreeAsync(window, result);
             if (Mode == "motion") await MeasureMotionAsync(window, result);
+            if (Mode == "thumbs") await MeasureThumbnailsAsync(window, result);
             if (Mode == "changes") await MeasureChangesAsync(window, result);
             if (Mode == "list") await MeasureListAsync(window, result);
         }
@@ -247,6 +248,61 @@ public static class PerfProbe
             Directory.Delete(folder, true);
         }
         result["changes"] = runs;
+    }
+
+    // a folder of pictures whose thumbnails have to be read again, with animations on and off in turn
+    private static async Task MeasureThumbnailsAsync(MainWindow window, Dictionary<string, object?> result)
+    {
+        var tab = window.PerfTab!;
+        var folder = Path.Combine(Root!, "thumbs");
+        Directory.CreateDirectory(folder);
+        var random = new Random(1);
+        for (var i = 0; i < 150; i++)
+        {
+            var pixels = new byte[640 * 480 * 3];
+            var (r, g, b) = (random.Next(256), random.Next(256), random.Next(256));
+            for (var p = 0; p < pixels.Length; p += 3) (pixels[p], pixels[p + 1], pixels[p + 2]) = ((byte)(b + p / 9000), (byte)g, (byte)(r + p / 5000));
+            var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(
+                System.Windows.Media.Imaging.BitmapSource.Create(640, 480, 96, 96, System.Windows.Media.PixelFormats.Bgr24, null, pixels, 640 * 3)));
+            using var file = File.Create(Path.Combine(folder, $"p{i:000}.jpg"));
+            encoder.Save(file);
+        }
+        var before = AppSettings.Current.Animations;
+        var (parent, pictures) = (await Resolve(Root!), await Resolve(folder));
+        var runs = new List<object>();
+        try
+        {
+            for (var i = 0; i < 17; i++)
+            {
+                AppSettings.Current.Animations = i % 4 is 0 or 3;
+                await Navigate(tab, parent);
+                await Task.Delay(500);
+                foreach (var file in Directory.EnumerateFiles(folder)) ThumbnailService.Invalidate(file);
+                var frames = new List<double>();
+                var watch = Stopwatch.StartNew();
+                EventHandler tick = (_, _) => { if (frames.Count == 0 || watch.Elapsed.TotalMilliseconds > frames[^1]) frames.Add(watch.Elapsed.TotalMilliseconds); };
+                var load = tab.NavigateAsync(pictures);
+                System.Windows.Media.CompositionTarget.Rendering += tick;
+                double done = 0;
+                while (done == 0 && watch.ElapsedMilliseconds < 5000)
+                {
+                    await Task.Delay(10);
+                    if (tab.Items.Count > 20 && tab.Items.Take(20).All(t => ThumbnailService.TryGet(t.Entry.Path!, UiScale.Pixels(t.ImageSize)) is not null)) done = watch.Elapsed.TotalMilliseconds;
+                }
+                await Task.Delay(400);
+                System.Windows.Media.CompositionTarget.Rendering -= tick;
+                await WithTimeout(load, 60);
+                var gaps = frames.Zip(frames.Skip(1), (a, b) => b - a).Order().ToList();
+                if (i > 0) runs.Add(new { on = AppSettings.Current.Animations, first20Ms = done, frames = gaps.Count, medianFrameMs = gaps[gaps.Count / 2], p95FrameMs = gaps[gaps.Count * 95 / 100], worstFrameMs = gaps[^1] });
+            }
+        }
+        finally
+        {
+            AppSettings.Current.Animations = before;
+            Directory.Delete(folder, true);
+        }
+        result["thumbs"] = runs;
     }
 
     private static async Task MeasureMenusAsync(MainWindow window, Dictionary<string, object?> result, int count)

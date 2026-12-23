@@ -26,6 +26,7 @@ public partial class MainWindow
         public bool Cancelled { get; set; }
     }
 
+    private TabMotion _tabMotion = null!;
     private Point? _tabPressPoint;
     private TabViewModel? _tabPressed;
 
@@ -88,7 +89,11 @@ public partial class MainWindow
         e.Effects = DragDropEffects.Move;
         var drag = _tabDrag!;
         // In its own window the tab follows the pointer along the strip.
-        if (drag.Source == this && TabInsertIndex(e, drag.Tab) is { } index) ViewModel.MoveTab(drag.Tab, index);
+        if (drag.Source == this && TabInsertIndex(e, drag.Tab) is { } index && index != ViewModel.Tabs.IndexOf(drag.Tab))
+        {
+            _tabMotion.BeforeMove();
+            ViewModel.MoveTab(drag.Tab, index);
+        }
     }
 
     private void OnWindowPreviewTabDragLeave(object sender, DragEventArgs e)

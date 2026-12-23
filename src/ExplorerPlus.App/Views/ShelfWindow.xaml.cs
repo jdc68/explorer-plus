@@ -137,6 +137,7 @@ public partial class ShelfWindow : Window
             User32.SetWindowPos(hwnd, User32.HWND_TOPMOST, x, y, 0, 0, User32.SWP_NOSIZE | User32.SWP_NOACTIVATE);
         }
         Show();
+        Motion.Appear(Card, x: -12);
     }
 
     // ---------- Items ----------
