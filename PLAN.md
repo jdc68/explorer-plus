@@ -5,7 +5,7 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 ## Status (23 Dec 2026)
 
 - **Now:** I63, safe eject (the user, 23 Dec 2026). I76, animations, is done and released with 0.1.95.
-- **On the branch `feature/player-plus`, waiting for the user's checks:** I77, Player+ integration (the user, 23 Dec 2026). Not pushed or released until the user says so.
+- **Built, not released yet:** I77, Player+ integration (checked by the user, 23 Dec 2026).
 - **Next, in the order chosen with the user (11 Dec 2026; specs at the top of section 6):** I63 safe eject with the name of the program that holds the drive.
 - **Backlog, far off:** I41 and I48 (tabs) and I47 (the text viewer), from the comparison with another file manager (section 6).
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
@@ -273,7 +273,6 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
   - This PC with network drives and locations, a phone, an optical drive, and a USB stick plugged in and pulled while the page is open [I11].
   - Frequent folders: the right-click entries, the Settings checkbox, and a frequent folder on a share that goes offline [I12].
 - **Hover preview:** a monitor with another scale, HEIC and RAW through the shell thumbnail, the light theme, and the right pane [I13].
-- **Player+** [I77]: everything in the list of HISTORY.md, I77, on the user's own folders: Enter from a search, a tag and a sorted view, Quick Look with real photos and films, a player that is already playing, `Ctrl+Z` after a delete in the player, the four palette commands, the switches in Settings, and an Explorer+ next to a Player+ too old for the contract.
 
 ### Loose ends
 
