@@ -7,6 +7,7 @@ using ExplorerPlus.App.Infrastructure;
 using ExplorerPlus.App.Services;
 using ExplorerPlus.Core.Shell;
 using ExplorerPlus.Core.Threading;
+using ExplorerPlus.Core.Viewing;
 
 namespace ExplorerPlus.App.ViewModels;
 
@@ -33,8 +34,6 @@ public sealed class PaneViewModel : ObservableObject
         ".patch", ".tex", ".gql", ".graphql", ".proto", ".cmake", ".mk", ".dockerfile",
     };
 
-    private const int TextLimit = 256 * 1024;
-
     private readonly DispatcherTimer _timer;
     private TabViewModel? _tab;
     private int _version;
@@ -46,7 +45,7 @@ public sealed class PaneViewModel : ObservableObject
     private PreviewKind _kind = PreviewKind.Message;
     private string _message = "";
     private ImageSource? _previewImage;
-    private string _previewText = "";
+    private TextFile? _previewFile;
     private PreviewTarget? _handlerTarget;
 
     private readonly bool _quickLook;
@@ -72,7 +71,7 @@ public sealed class PaneViewModel : ObservableObject
             OnPropertyChanged(nameof(IsOpen));
             OnPropertyChanged(nameof(IsPreview));
             OnPropertyChanged(nameof(IsDetails));
-            if (value != PaneMode.Preview) HandlerTarget = null;
+            if (value != PaneMode.Preview) { HandlerTarget = null; PreviewFile = null; }
             Schedule(immediate: true);
         }
     }
@@ -113,7 +112,17 @@ public sealed class PaneViewModel : ObservableObject
 
     public string Message { get => _message; private set => Set(ref _message, value); }
     public ImageSource? PreviewImage { get => _previewImage; private set => Set(ref _previewImage, value); }
-    public string PreviewText { get => _previewText; private set => Set(ref _previewText, value); }
+
+    public TextFile? PreviewFile
+    {
+        get => _previewFile;
+        private set
+        {
+            var old = _previewFile;
+            if (!Set(ref _previewFile, value)) return;
+            old?.Dispose();
+        }
+    }
 
     /// <summary>A native preview handler should draw this file; the window hosts it.</summary>
     public PreviewTarget? HandlerTarget { get => _handlerTarget; private set => Set(ref _handlerTarget, value); }
@@ -224,7 +233,7 @@ public sealed class PaneViewModel : ObservableObject
     {
         Message = text;
         PreviewImage = null;
-        PreviewText = "";
+        PreviewFile = null;
         Kind = PreviewKind.Message;
     }
 
@@ -242,6 +251,7 @@ public sealed class PaneViewModel : ObservableObject
         {
             // Folders, drives and virtual items: their big icon, then the shell's thumbnail if it has one.
             HandlerTarget = null;
+            PreviewFile = null;
             PreviewImage = IconCache.Get(item.IconIndex, 256);
             Kind = PreviewKind.Image;
             var pidl = item.Entry.Pidl ?? (path is null ? await item.Entry.GetPidlAsync() : null);
@@ -264,6 +274,7 @@ public sealed class PaneViewModel : ObservableObject
         {
             if (version != _version) return;
             HandlerTarget = null;
+            PreviewFile = null;
             PreviewImage = picture.Image;
             Kind = PreviewKind.Image;
             return;
@@ -271,14 +282,17 @@ public sealed class PaneViewModel : ObservableObject
         if (version != _version) return;
 
         var handler = PreviewHandlers.Find(ext);
-        if (TextExtensions.Contains(ext) || (handler is null && item.Entry.Size is >= 0 and < 4 * 1024 * 1024))
+        var shown = Kind == PreviewKind.Text ? PreviewFile : null;
+        if (TextExtensions.Contains(ext) || handler is null)
         {
-            var text = await Task.Run(() => PreviewLoader.ReadText(path, TextLimit));
-            if (version != _version) return;
+            // a refresh of the folder keeps the text where it was scrolled to
+            var (same, text) = await Task.Run(() => IsShown(shown, path) ? (true, null) : (false, TextFile.Open(path)));
+            if (version != _version) { text?.Dispose(); return; }
+            if (same) return;
             if (text is not null)
             {
                 HandlerTarget = null;
-                PreviewText = text.Truncated ? text.Text + "\n\n…" : text.Text;
+                PreviewFile = text;
                 Kind = PreviewKind.Text;
                 return;
             }
@@ -286,6 +300,7 @@ public sealed class PaneViewModel : ObservableObject
 
         if (handler is { } clsid)
         {
+            PreviewFile = null;
             HandlerTarget = new PreviewTarget(clsid, path);
             Kind = PreviewKind.Handler;
             return;
@@ -300,5 +315,20 @@ public sealed class PaneViewModel : ObservableObject
             PreviewImage = img;
             Kind = PreviewKind.Image;
         }, () => { });
+    }
+
+    /// <summary>A big text file is read in the background, which would stop an eject.</summary>
+    public bool StopReading(IReadOnlyList<string> paths)
+    {
+        if (PreviewFile is not { IsComplete: false } file || !paths.Any(p => FileLocks.IsSameOrUnder(file.Path, p))) return false;
+        ShowMessageText("Select a file to preview.");
+        return true;
+    }
+
+    private static bool IsShown(TextFile? shown, string path)
+    {
+        if (shown is null || !string.Equals(shown.Path, path, StringComparison.OrdinalIgnoreCase)) return false;
+        var info = new FileInfo(path);
+        return info.Exists && info.Length == shown.Length && info.LastWriteTimeUtc == shown.Modified;
     }
 }

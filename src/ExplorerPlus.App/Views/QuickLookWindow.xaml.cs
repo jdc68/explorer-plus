@@ -40,6 +40,14 @@ public partial class QuickLookWindow : Window
 
     public TabViewModel Tab => _tab;
 
+    public bool FindInText()
+    {
+        if (!_preview.ShowText) return false;
+        Activate();
+        PreviewText.OpenFind();
+        return true;
+    }
+
     /// <summary>Most of the owner window, centred on it; Quick Look follows the owner's monitor.</summary>
     private void PlaceOver(Window owner)
     {
@@ -101,7 +109,9 @@ public partial class QuickLookWindow : Window
     /// <summary>When Quick Look has focus (it was clicked), Space and Esc close it and other keys go back to the list.</summary>
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.OriginalSource is System.Windows.Controls.TextBox && e.Key is not (Key.Escape or Key.Space)) return;
+        if (PreviewText.TryKey(e)) return;
+        if (e.OriginalSource is System.Windows.Controls.TextBox && e.Key != Key.Escape) return;
+        if (e.OriginalSource is TextView && e.Key is not (Key.Escape or Key.Space)) return;
         if (e.Key is Key.Escape or Key.Space)
         {
             e.Handled = true;

@@ -78,6 +78,7 @@ public partial class MainWindow
             await PreviewHost.Clear();
             released = true;
         }
+        if (ViewModel.Pane.StopReading(paths)) released = true;
         return released;
     }
 

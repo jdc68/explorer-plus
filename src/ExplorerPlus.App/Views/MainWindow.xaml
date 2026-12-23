@@ -961,9 +961,7 @@
                             <Image Source="{Binding Pane.PreviewImage}" Margin="12" Stretch="Uniform" StretchDirection="DownOnly"
                                    RenderOptions.BitmapScalingMode="HighQuality"
                                    Visibility="{Binding Pane.ShowImage, Converter={StaticResource BoolToVis}}" />
-                            <TextBox Text="{Binding Pane.PreviewText, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="False"
-                                     FontFamily="Cascadia Mono, Consolas" FontSize="12" Padding="10,8" BorderThickness="0" Background="Transparent"
-                                     HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"
+                            <views:TextViewer x:Name="PreviewText" File="{Binding Pane.PreviewFile}" FontSize="12"
                                      Visibility="{Binding Pane.ShowText, Converter={StaticResource BoolToVis}}" />
                             <views:PreviewHost x:Name="PreviewHost"
                                                Visibility="{Binding Pane.ShowHandler, Converter={StaticResource BoolToVis}}" />

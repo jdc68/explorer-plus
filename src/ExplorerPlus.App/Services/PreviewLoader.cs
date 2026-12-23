@@ -1,8 +1,8 @@
 using System.IO;
-using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ExplorerPlus.Core.Shell;
+using ExplorerPlus.Core.Viewing;
 using ExplorerPlus.Interop;
 
 namespace ExplorerPlus.App.Services;
@@ -37,8 +37,6 @@ public static class PreviewLoader
 
     private const long MaxGifCanvas = 40_000_000;
     private const long MaxGifBytes = 48L << 20;
-
-    static PreviewLoader() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     private static HashSet<string> Set(params string[] extensions) =>
         new(extensions.Select(e => "." + e), StringComparer.OrdinalIgnoreCase);
@@ -276,55 +274,9 @@ public static class PreviewLoader
             return null;
         }
 
-        var b = buffer.AsSpan(0, n);
-        string text;
-        string encoding;
-        if (b.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
-        {
-            text = DecodeUtf8(b[3..], partial, strict: false) ?? "";
-            encoding = "UTF-8";
-        }
-        else if (b.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]))
-        {
-            text = Utf16(b[2..], bigEndian: false);
-            encoding = "UTF-16";
-        }
-        else if (b.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]))
-        {
-            text = Utf16(b[2..], bigEndian: true);
-            encoding = "UTF-16 BE";
-        }
-        else
-        {
-            int zeros = 0, oddZeros = 0;
-            for (var i = 0; i < n; i++)
-                if (b[i] == 0) { zeros++; if ((i & 1) == 1) oddZeros++; }
-            if (zeros > 0)
-            {
-                // NUL bytes that don't look like UTF-16 text: binary
-                if (oddZeros * 10 < n * 4 || oddZeros < zeros * 9 / 10) return null;
-                text = Utf16(b, bigEndian: false);
-                encoding = "UTF-16";
-            }
-            else if (DecodeUtf8(b, partial, strict: true) is { } utf8)
-            {
-                text = utf8;
-                encoding = b.IndexOfAnyInRange((byte)0x80, (byte)0xFF) < 0 ? "ASCII" : "UTF-8";
-            }
-            else
-            {
-                text = Encoding.GetEncoding((int)Kernel32.GetACP()).GetString(b);
-                encoding = "ANSI";
-            }
-        }
-
-        int controls = 0, probe = Math.Min(text.Length, 4000);
-        for (var i = 0; i < probe; i++)
-        {
-            var c = text[i];
-            if (c < 0x20 && c is not ('\t' or '\n' or '\r' or '\f')) controls++;
-        }
-        if (controls * 50 > probe + 1) return null;
+        if (TextProbe.Detect(buffer.AsSpan(0, n), partial) is not { } kind) return null;
+        var body = buffer.AsSpan(kind.Mark..n);
+        var text = TextProbe.Decode(kind, partial ? TextProbe.Whole(kind, body) : body);
 
         int lines = 0, end = text.Length;
         for (var i = 0; i < text.Length; i++)
@@ -335,29 +287,6 @@ public static class PreviewLoader
         var cut = end < text.Length;
         if (cut) text = text[..end];
         var total = !cut && !partial ? lines + (text.Length == 0 || text[^1] == '\n' ? 0 : 1) : 0;
-        return new TextContent(text, text.Length == 0 ? "" : encoding, total, cut || partial);
-    }
-
-    private static string Utf16(ReadOnlySpan<byte> bytes, bool bigEndian) =>
-        (bigEndian ? Encoding.BigEndianUnicode : Encoding.Unicode).GetString(bytes[..(bytes.Length & ~1)]);
-
-    private static readonly UTF8Encoding StrictUtf8 = new(false, throwOnInvalidBytes: true);
-
-    // the read may have cut a character in half: try a few bytes shorter
-    private static string? DecodeUtf8(ReadOnlySpan<byte> bytes, bool partial, bool strict)
-    {
-        if (!strict) return Encoding.UTF8.GetString(bytes);
-        for (var cut = 0; cut <= 3 && cut <= bytes.Length; cut++)
-        {
-            try
-            {
-                return StrictUtf8.GetString(bytes[..^cut]);
-            }
-            catch (DecoderFallbackException)
-            {
-                if (!partial) break;
-            }
-        }
-        return null;
+        return new TextContent(text, text.Length == 0 ? "" : kind.Name, total, cut || partial);
     }
 }

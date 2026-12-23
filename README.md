@@ -26,7 +26,7 @@ To run from source instead: `dotnet run --project src/ExplorerPlus.App`.
 - **Home**: Quick access, Starred items (`Ctrl+D`) and recent files.
 - **Folder sizes** in the Size column, filled in the background.
 - **Instant search** over every NTFS drive, like *Everything* (see below). Windows Search with `kind:`, `date:` and `size:` also works.
-- **Quick Look**: `Space` previews the selected file. There is also a preview pane (`Alt+P`) and a details pane (`Alt+Shift+P`).
+- **Quick Look**: `Space` previews the selected file. There is also a preview pane (`Alt+P`) and a details pane (`Alt+Shift+P`). Text files of any size open at once, with syntax colours and `Ctrl+F`.
 - **[Player+](https://github.com/jdc68/player-plus)**, when it is installed: `Space` plays photos, video and music, `Enter` opens them with the folder in the order you see it, and `Ctrl+Z` brings back what you deleted in the player.
 - **Batch rename** with find and replace, regex, numbering and a live preview. One `Ctrl+Z` undoes the whole batch.
 - **Undo and redo** for rename, new, copy, move and delete.

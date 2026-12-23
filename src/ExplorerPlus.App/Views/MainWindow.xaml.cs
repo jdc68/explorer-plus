@@ -1813,8 +1813,11 @@ public partial class MainWindow : Window
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var mods = Keyboard.Modifiers;
-        var inText = Keyboard.FocusedElement is TextBox;
+        var inText = Keyboard.FocusedElement is TextBox or TextView;
         var tab = Tab;
+
+        if (PreviewText.IsKeyboardFocusWithin && PreviewText.TryKey(e)) return;
+        if (key == Key.F && mods == ModifierKeys.Control && _quickLook?.FindInText() == true) { e.Handled = true; return; }
 
         // Shortcuts that work everywhere, including inside text boxes.
         switch (key)
