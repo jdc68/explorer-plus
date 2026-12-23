@@ -48,6 +48,23 @@ public partial class MainWindow
         return shown;
     }
 
+    internal Task<long> PerfLaidOutAsync()
+    {
+        var done = new TaskCompletionSource<long>();
+        EventHandler? handler = null;
+        handler = (_, _) =>
+        {
+            if (FileList.ItemContainerGenerator.ContainerFromIndex(0) is not FrameworkElement { IsArrangeValid: true, ActualHeight: > 0 }) return;
+            FileList.LayoutUpdated -= handler;
+            done.TrySetResult(Stopwatch.GetTimestamp());
+        };
+        FileList.LayoutUpdated += handler;
+        FileList.InvalidateArrange();
+        return done.Task;
+    }
+
+    internal string PerfView() => ScrollViewerOf(FileList) is { } sv ? $"{_active.AppliedMode} {SmoothScroller.For(sv).Shown()}" : "no scroll viewer";
+
     internal void SetFilterBoxText(string text) => FilterBox.Text = text;
 
     // each step timed until the UI thread is idle again

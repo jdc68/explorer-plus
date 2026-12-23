@@ -4,8 +4,8 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 ## Status (23 Dec 2026)
 
-- **Now:** nothing is being built. I61 is done (0.1.91, committed but not released yet); the next step is I63.
-- **Next, in the order chosen with the user (11 Dec 2026; specs at the top of section 6):** I63 safe eject with the name of the program that holds the drive.
+- **Now:** I76, animations. Stage 1 (folders slide in) is done (0.1.93, not released, as are 0.1.91 and 0.1.92; the user asked for commit and push only). Next is stage 2, in a new session (the user, 23 Dec 2026).
+- **Next, in the order chosen with the user (11 Dec 2026; specs at the top of section 6):** the rest of I76 (put before I63 by the user, 23 Dec 2026), then I63 safe eject with the name of the program that holds the drive.
 - **Backlog, far off:** I41 and I48 (tabs) and I47 (the text viewer), from the comparison with another file manager (section 6).
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
 - **Postponed:** M7, remote locations and plugins.
@@ -13,7 +13,7 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
-- A new step takes the next free number (I76 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
+- A new step takes the next free number (I77 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
 - A step's "Decide with the user" lines are settled before it is built.
 - When a step is done, its spec and write-up (what was built, findings, how it was checked) move to HISTORY.md. Its "not tried by hand" items go to "Open checks" and anything left for later to "Loose ends". Section 7 is updated when files are added, section 8 when something is measured, and section 5 when the user makes a decision that must hold.
 
@@ -156,6 +156,14 @@ I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 
 I51 to I63 come from the user's list of 11 Dec 2026, made from a second reading of Arke (the file manager of the comparison below; AGPL-3.0, commit 588f330, github.com/Koimsurai/Arke). Only its ideas and the documented Windows behaviour go into these specs, never its code; the Arke file that gave an idea is named in the step. I64 is the user's own idea. Each "Now" line was checked against the code of 0.1.62 on 11 Dec 2026, and where the list was off the step says "Corrected". Estimates come from reading, not from a spike. A step that makes something faster starts with a measurement on this machine and is cut back or dropped if the gain is small.
 
 Looked at and not chosen by the user (11 Dec 2026): duplicating a file inside its own folder through the fast copy path (declined; the shell keeps making the "- Copy" names), a network folder of a server that is off, "Unblock" (the Mark of the Web) and our own name-conflict dialog.
+
+**I76: animations that cost no speed (23 Dec 2026, with the user).**
+- Rules: a result never waits for an animation; only render transforms and opacity move, never a layout size; only what is on screen; 80 to 180 ms with an ease-out; quick repeats aren't animated. Left out on purpose: context menus (I15 took their fade out), filtering while typing, hover on rows, rows appearing one after another, native previews (WPF can't move that window).
+- Stage 1, built: a folder's items slide 14 px in 160 ms, from the right going deeper or to another place, from the left on Back, from above on Up or a click on a parent in the address bar. Nothing slides on a refresh, a search, or a navigation within 300 ms of the last. The shift is set before the first rows are drawn, and it moves by at most 25 ms a frame, so a stall pauses it instead of skipping it. Settings ▸ General ▸ "Animations" (on by default); off too with Windows' animation effects off or without a GPU (remote desktop) (`Views/Motion`, `SmoothScroller.EnterFrom`, `TabViewModel.Arrived`).
+- Stage 1, measured (`EXPLORERPLUS_PERF_MODE=motion` and `load`): the old and the new build in turn, first rows of 10,000 files 89 and 81 ms, of 100,000 files 88 and 89 ms (median of 10 each, OBS open): no difference beyond the noise. Frames 6.9 ms (the 144 Hz rate), with one of about 20 to 30 ms per slide from the load itself. `Rendered()` in the probe reads later while a slide runs, because WPF draws another frame first; compare by the first layout with rows.
+- Stage 2: expanding a folder in the list (rows below part, the chevron turns), items deleted, pasted or created, icons moving to new places on a resize or a sort.
+- Stage 3: tabs (the active line slides, neighbours part while dragging), the palette, Quick Look, the shelf, drop targets.
+- Stage 4, only if the numbers allow: thumbnails fading in over the icon, not while scrolling.
 
 **I63: safe eject with the name of the program that holds the drive (1 to 2 days). From Arke: `platform/src/windows/eject.rs`.**
 - Now: there is no eject code. "Eject" exists only as the shell's own verb in a drive's native menu. `Interop` and `Core` have no `CM_*` or SetupAPI calls. `IOCTL_STORAGE_GET_DEVICE_NUMBER` is used already (`DiskKeys`, `DriveService`), `DriveService.QueryDisk` knows the bus, and `FileLocks` (I16, Restart Manager) names the holders of the file paths it is given.
@@ -322,7 +330,7 @@ src/ExplorerPlus.Core          no WPF
   Threading/                   StaWorkerPool
 src/ExplorerPlus.App           WPF, .NET 10 Fluent theme; Program (single instance before WPF), App
   Views/                       MainWindow (+ .Tabs, .Panes, .Commands, .Columns, .DragDrop, .Perf, .InUse), FileListView,
-                               VirtualizingWrapPanel, SmoothScroller, ScrollHold (keeps the rows on screen in place), AddressBar, EditBoxMenu, NameBlock (matched letters), DropMark (sidebar drop highlight), BreadcrumbPanel, PreviewHost,
+                               VirtualizingWrapPanel, SmoothScroller, Motion (whether animations run), ScrollHold (keeps the rows on screen in place), AddressBar, EditBoxMenu, NameBlock (matched letters), DropMark (sidebar drop highlight), BreadcrumbPanel, PreviewHost,
                                HoverPreview + HoverPopup, QuickLookWindow, BatchRenameWindow, CompareWindow,
                                InUseWindow, DiskUsageWindow + DiskCharts, ShelfWindow, SettingsWindow, PromptWindow,
                                CopyProgressWindow, VerifyWindow, QuitWaitWindow; Themes/FileList.xaml

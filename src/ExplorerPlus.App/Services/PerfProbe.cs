@@ -38,6 +38,7 @@ public static class PerfProbe
             if (Mode == "menu") await MeasureMenusAsync(window, result, 15);
             if (Mode == "load") await MeasureLoadsAsync(window, result, 5);
             if (Mode == "tree") await MeasureTreeAsync(window, result);
+            if (Mode == "motion") await MeasureMotionAsync(window, result);
             if (Mode == "list") await MeasureListAsync(window, result);
         }
         catch (Exception ex) { result["error"] = ex.ToString(); }
@@ -143,6 +144,56 @@ public static class PerfProbe
         }
         result["open100k"] = bigRuns;
         result["open10k"] = midRuns;
+    }
+
+    // the same folders with animations on and off in turn, and the frames while a folder slides in
+    private static async Task MeasureMotionAsync(MainWindow window, Dictionary<string, object?> result)
+    {
+        var tab = window.PerfTab!;
+        var parent = await Resolve(Root!);
+        // opens as large icons, so the list changes its template on the way
+        var pictures = Path.Combine(Root!, "pictures");
+        Directory.CreateDirectory(pictures);
+        for (var i = 0; i < 40; i++) File.WriteAllText(Path.Combine(pictures, $"p{i}.jpg"), "");
+        var folders = new[] { await Resolve(Path.Combine(Root!, "10k")), parent, await Resolve(Path.Combine(Root!, "100k")), parent, await Resolve(pictures), parent };
+        await Navigate(tab, folders[0]);
+        await Task.Delay(1500);
+        var before = AppSettings.Current.Animations;
+        var runs = new List<object>();
+        try
+        {
+            for (var i = 0; i < 12; i++)
+            {
+                var on = AppSettings.Current.Animations = i % 4 is 0 or 3;
+                foreach (var folder in folders.Skip(1).Append(folders[0]))
+                {
+                    var frames = new List<double>();
+                    var watch = Stopwatch.StartNew();
+                    var started = Stopwatch.GetTimestamp();
+                    EventHandler tick = (_, _) => { if (frames.Count == 0 || watch.Elapsed.TotalMilliseconds > frames[^1]) frames.Add(watch.Elapsed.TotalMilliseconds); };
+                    var first = FirstRows(tab);
+                    var load = tab.NavigateAsync(folder);
+                    await WithTimeout(first, 30);
+                    // a running slide draws again before Rendered() gets its turn, so the first layout is what compares
+                    var laidOut = await WithTimeout(window.PerfLaidOutAsync(), 5);
+                    var firstMs = Stopwatch.GetElapsedTime(started, laidOut).TotalMilliseconds;
+                    var view = window.PerfView();
+                    System.Windows.Media.CompositionTarget.Rendering += tick;
+                    await Task.Delay(250);
+                    System.Windows.Media.CompositionTarget.Rendering -= tick;
+                    await WithTimeout(load, 60);
+                    var gaps = frames.Zip(frames.Skip(1), (a, b) => b - a).Order().ToList();
+                    runs.Add(new
+                    {
+                        on, view, after = window.PerfView(), folder = Path.GetFileName(folder.FileSystemPath), firstRowsMs = firstMs, frames = gaps.Count,
+                        medianFrameMs = gaps.Count == 0 ? 0 : gaps[gaps.Count / 2], worstFrameMs = gaps.Count == 0 ? 0 : gaps[^1], over20ms = gaps.Count(g => g > 20),
+                    });
+                    await Task.Delay(450);
+                }
+            }
+        }
+        finally { AppSettings.Current.Animations = before; }
+        result["motion"] = runs;
     }
 
     private static async Task MeasureMenusAsync(MainWindow window, Dictionary<string, object?> result, int count)

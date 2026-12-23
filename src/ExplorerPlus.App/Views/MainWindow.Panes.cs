@@ -36,6 +36,7 @@ public partial class MainWindow
 
         public Action<IReadOnlyList<ItemViewModel>> SelectionRequested { get; set; } = _ => { };
         public Action ScrollToTopRequested { get; set; } = () => { };
+        public Action<TabViewModel.Arrival> Arrived { get; set; } = _ => { };
         public Action<double> ScrollToOffsetRequested { get; set; } = _ => { };
         public Action<ItemViewModel> RenameRequested { get; set; } = _ => { };
         public PropertyChangedEventHandler TabChanged { get; set; } = (_, _) => { };
@@ -63,6 +64,7 @@ public partial class MainWindow
         var pane = new FilePane(list, marquee, host, right) { DetailsView = (GridView)FindResource("DetailsGridView") };
         pane.SelectionRequested = items => SelectItems(pane, items, scroll: pane.Tab?.SelectsInPlace != true);
         pane.ScrollToTopRequested = () => ScrollToTop(pane);
+        pane.Arrived = from => SlideIn(pane, from);
         pane.ScrollToOffsetRequested = offset => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             SmoothScroller.Stop(ScrollViewerOf(pane.List));
@@ -88,6 +90,7 @@ public partial class MainWindow
         {
             old.SelectionRequested -= pane.SelectionRequested;
             old.ScrollToTopRequested -= pane.ScrollToTopRequested;
+            old.Arrived -= pane.Arrived;
             old.ScrollToOffsetRequested -= pane.ScrollToOffsetRequested;
             old.ReadScrollOffset = null;
             old.HoldScroll = null;
@@ -110,6 +113,7 @@ public partial class MainWindow
 
         tab.SelectionRequested += pane.SelectionRequested;
         tab.ScrollToTopRequested += pane.ScrollToTopRequested;
+        tab.Arrived += pane.Arrived;
         tab.ScrollToOffsetRequested += pane.ScrollToOffsetRequested;
         tab.ReadScrollOffset = () => ScrollViewerOf(pane.List)?.VerticalOffset ?? 0;
         tab.HoldScroll = () => ScrollHold.Take(pane.List);

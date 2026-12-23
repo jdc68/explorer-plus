@@ -124,6 +124,7 @@ public sealed class SettingsViewModel : ObservableObject
     public bool QueueTransfers { get => S.QueueTransfers; set => Change(() => S.QueueTransfers = value); }
     public bool VerifyCopies { get => S.VerifyCopies; set => Change(() => S.VerifyCopies = value); }
     public bool SmoothScrolling { get => S.SmoothScrolling; set => Change(() => S.SmoothScrolling = value); }
+    public bool Animations { get => S.Animations; set => Change(() => S.Animations = value); }
 
     public IReadOnlyList<Choice> DragScrollSpeeds { get; } =
         [new("Off", "0"), new("Slow", "50"), new("Normal", "100"), new("Fast", "150"), new("Very fast", "250")];

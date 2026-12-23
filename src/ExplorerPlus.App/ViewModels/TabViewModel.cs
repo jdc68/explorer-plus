@@ -365,6 +365,14 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
     public event Action<IReadOnlyList<ItemViewModel>>? SelectionRequested;
     public event Action? ScrollToTopRequested;
 
+    public enum Arrival { None, Deeper, Back, Up }
+
+    /// <summary>The first items of a folder are in the list, not drawn yet.</summary>
+    public event Action<Arrival>? Arrived;
+
+    private Arrival _arrival;
+    private long _navigatedAt;
+
     /// <summary>Raised when an item should enter inline rename (new folder, F2).</summary>
     public event Action<ItemViewModel>? RenameRequested;
 
@@ -381,7 +389,7 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
     public enum NavMode { New, Back, Forward, Refresh, Replace }
 
     public async Task NavigateAsync(ShellLocation location, NavMode mode = NavMode.New, string? selectPath = null,
-        HashSet<string>? selectNames = null)
+        HashSet<string>? selectNames = null, bool up = false)
     {
         if (mode != NavMode.Replace) _requeryCts?.Cancel();
         if (mode == NavMode.New) CommitTypedSearch();
@@ -397,6 +405,7 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
             return;
         }
 
+        _arrival = ArrivalOf(previous, location, mode, up);
         Location = location;
         OnPropertyChanged(nameof(CanGoBack));
         OnPropertyChanged(nameof(CanGoForward));
@@ -422,6 +431,22 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
         _ = LoadBreadcrumbAsync(location);
         _ = LoadIconAsync(location);
         await LoadAsync(clearFirst: true, selectPath: selectPath, keepNames: selectNames);
+    }
+
+    private Arrival ArrivalOf(ShellLocation? from, ShellLocation to, NavMode mode, bool up)
+    {
+        var now = Environment.TickCount64;
+        var rushing = now - _navigatedAt < 300;
+        _navigatedAt = now;
+        if (from is null || rushing || from.IsSameAs(to)) return Arrival.None;
+        return mode switch
+        {
+            NavMode.Back => Arrival.Back,
+            NavMode.Forward => Arrival.Deeper,
+            NavMode.New when to.IsSearch => Arrival.None,
+            NavMode.New => up || Breadcrumb.Any(s => s.Location.IsSameAs(to)) ? Arrival.Up : Arrival.Deeper,
+            _ => Arrival.None,
+        };
     }
 
     private IDisposable? WatchFor(ShellLocation location)
@@ -713,7 +738,7 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
         if (_location is null) return;
         var parent = await _location.GetParentAsync();
         if (parent is null) return;
-        await NavigateAsync(parent, NavMode.New, selectPath: _location.FileSystemPath);
+        await NavigateAsync(parent, NavMode.New, selectPath: _location.FileSystemPath, up: true);
     }
 
     public Task RefreshAsync() => _location is null ? Task.CompletedTask : LoadAsync(clearFirst: false, keepSelection: true);
@@ -776,6 +801,13 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
         }
 
         var fresh = new List<ItemViewModel>();
+        var arrived = !clearFirst;
+        void Arrive()
+        {
+            if (arrived || Items.Count == 0) return;
+            arrived = true;
+            Arrived?.Invoke(_arrival);
+        }
         var shownFirst = !clearFirst; // a refresh keeps showing the old list until the new one is complete
         var sinceApply = Stopwatch.StartNew();
         try
@@ -794,6 +826,7 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
                     await ApplyViewAsync(keepSelection: false);
                     if (cts.IsCancellationRequested) return;
                     if (clearFirst && !location.IsContentSearch) ScrollToTopRequested?.Invoke();
+                    Arrive();
                     sinceApply.Restart();
                 }
             }
@@ -807,6 +840,7 @@ public sealed partial class TabViewModel : ObservableObject, IDisposable
             var select = ResolveSelection(selectPath, keep) ?? TakeShellSelection();
             await ApplyViewAsync(keepSelection: false, select: select, keepScroll: levels is not null);
             if (clearFirst && !location.IsContentSearch && select is not { Count: > 0 }) ScrollToTopRequested?.Invoke();
+            Arrive();
             RequestFolderSizes(AllRows);
             if (IsThisPC) _ = UpdateDrivesAsync(withFacts: true);
         }

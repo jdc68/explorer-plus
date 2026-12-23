@@ -64,6 +64,36 @@ public sealed class TreeViewTests : IDisposable
     });
 
     [Fact]
+    public void A_folder_arrives_from_the_side_it_was_reached_from() => WithTab(tab =>
+    {
+        var seen = new List<TabViewModel.Arrival>();
+        tab.Arrived += seen.Add;
+        void Step(Func<Task> go, TabViewModel.Arrival expected)
+        {
+            seen.Clear();
+            Wait(Task.Delay(350));
+            Wait(go());
+            Assert.Equal([expected], seen);
+        }
+        Step(() => Navigate(tab, Path.Combine(_root, "a")), TabViewModel.Arrival.Deeper);
+        Step(tab.GoBackAsync, TabViewModel.Arrival.Back);
+        Step(tab.GoForwardAsync, TabViewModel.Arrival.Deeper);
+        Step(tab.GoUpAsync, TabViewModel.Arrival.Up);
+        Step(tab.GoBackAsync, TabViewModel.Arrival.Back);
+        PumpUntil(() => tab.Breadcrumb.Count > 1 && tab.Breadcrumb[^1].Location.IsSameAs(tab.Location));
+        Step(() => Navigate(tab, _root), TabViewModel.Arrival.Up); // a click in the address bar
+
+        seen.Clear();
+        Wait(tab.RefreshAsync());
+        Assert.Empty(seen);
+        Wait(tab.GoBackAsync());
+        Wait(tab.GoForwardAsync());
+        Assert.Equal(TabViewModel.Arrival.None, seen[^1]); // too fast to follow
+    });
+
+    private static async Task Navigate(TabViewModel tab, string path) => await tab.NavigateAsync((await ShellLocation.ResolveAsync(path))!);
+
+    [Fact]
     public void Leaving_details_grouping_or_the_folder_forgets_what_was_open() => WithTab(tab =>
     {
         Expand(tab, "a");

@@ -114,6 +114,7 @@ public sealed class AppSettings
     public bool VerifyCopies { get; set; }
 
     public bool SmoothScrolling { get; set; } = true;
+    public bool Animations { get; set; } = true;
 
     // percent, 0 is off
     public int DragScrollSpeed { get; set; } = 100;

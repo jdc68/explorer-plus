@@ -427,6 +427,23 @@ public partial class MainWindow : Window
 
     private static bool Animate => AppSettings.Current.SmoothScrolling && SystemParameters.ClientAreaAnimation;
 
+    private static void SlideIn(FilePane pane, TabViewModel.Arrival from)
+    {
+        // a switch of view has dropped the old template
+        pane.List.ApplyTemplate();
+        if (ScrollViewerOf(pane.List) is not { } sv) return;
+        const double distance = 14;
+        var (x, y) = !Motion.IsOn ? (0, 0) : from switch
+        {
+            TabViewModel.Arrival.Deeper => (distance, 0),
+            TabViewModel.Arrival.Back => (-distance, 0),
+            TabViewModel.Arrival.Up => (0, -distance),
+            _ => (0d, 0d),
+        };
+        if (x == 0 && y == 0) SmoothScroller.Stop(sv);
+        else SmoothScroller.For(sv).EnterFrom(x, y);
+    }
+
     // Pixel units, so the offset can move in between rows; grouped lists need them anyway
     private static void ApplyScrollUnit(FilePane pane)
     {
@@ -874,7 +891,7 @@ public partial class MainWindow : Window
     private static void ResetScroll(ListView list)
     {
         if (ScrollViewerOf(list) is not { } sv) return;
-        SmoothScroller.Stop(sv);
+        SmoothScroller.For(sv).StopScrolling();
         // Once the old items are cleared the viewer reports 0 and skips its own ScrollToVerticalOffset(0), while
         // the panel still holds the old offset and goes back to it (clamped) when the new items arrive
         if (FindDescendant<VirtualizingPanel>(sv) is IScrollInfo panel)

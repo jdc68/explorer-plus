@@ -30,6 +30,13 @@ public sealed class SmoothScroller
     private SnapshotAdorner? _beforeAdorner;
     private bool _hooked;
 
+    // a folder arriving: moves by time shown, so a stall while it loads pauses the slide instead of skipping it
+    private static readonly double EnterDuration = Stopwatch.Frequency * 0.16;
+    private static readonly long LongestStep = Stopwatch.Frequency / 40;
+    private bool _entering;
+    private double _enterX, _enterY, _entered;
+    private long _enterTick;
+
     private SmoothScroller(ScrollViewer sv) => _sv = sv;
 
     public static SmoothScroller For(ScrollViewer sv) => All.GetValue(sv, s => new SmoothScroller(s));
@@ -111,10 +118,37 @@ public sealed class SmoothScroller
         Hook();
     }
 
+    public void EnterFrom(double x, double y)
+    {
+        Stop();
+        if (_sv.Content is not UIElement content) return;
+        if (!ReferenceEquals(content.RenderTransform, _shift)) content.RenderTransform = _shift;
+        _enterX = x;
+        _enterY = y;
+        _entered = 0;
+        _enterTick = 0;
+        _entering = true;
+        _shift.X = x;
+        _shift.Y = y;
+        Hook();
+    }
+
+    public void StopScrolling()
+    {
+        _scrolling = false;
+        EndGlide();
+        if (!_entering) Unhook();
+    }
+
     public void Stop()
     {
         _scrolling = false;
         EndGlide();
+        if (_entering)
+        {
+            _entering = false;
+            _shift.X = _shift.Y = 0;
+        }
         Unhook();
     }
 
@@ -124,7 +158,7 @@ public sealed class SmoothScroller
         _gliding = false;
         SetShift(0);
         RemoveSnapshot();
-        if (!_scrolling) Unhook();
+        if (!_scrolling && !_entering) Unhook();
     }
 
     private void RemoveSnapshot()
@@ -168,7 +202,16 @@ public sealed class SmoothScroller
                 RemoveSnapshot();
             }
         }
-        if (!_scrolling && !_gliding) Unhook();
+        if (_entering)
+        {
+            if (_enterTick != 0) _entered += Math.Min(now - _enterTick, LongestStep);
+            _enterTick = now;
+            var t = Math.Min(1, _entered / EnterDuration);
+            _shift.X = _enterX * (1 - Ease(t));
+            _shift.Y = _enterY * (1 - Ease(t));
+            if (t >= 1) _entering = false;
+        }
+        if (!_scrolling && !_gliding && !_entering) Unhook();
     }
 
     private static double Ease(double t) => 1 - Math.Pow(1 - t, 3);

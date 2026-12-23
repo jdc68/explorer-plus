@@ -223,6 +223,18 @@ public class ViewTests
             PumpFor(TimeSpan.FromMilliseconds(500));
             Assert.Equal(0, ((TranslateTransform)content.RenderTransform).Y);
             Assert.Null(System.Windows.Documents.AdornerLayer.GetAdornerLayer(content)?.GetAdorners(content));
+
+            // a folder arriving: a scroll reset leaves the slide alone, a stop ends it
+            var shift = (TranslateTransform)content.RenderTransform;
+            scroller.EnterFrom(14, 0);
+            scroller.StopScrolling();
+            Assert.Equal(14, shift.X);
+            PumpFor(TimeSpan.FromMilliseconds(600));
+            Assert.Equal(0, shift.X);
+            scroller.EnterFrom(0, -14);
+            Assert.Equal(-14, shift.Y);
+            scroller.Stop();
+            Assert.Equal(0, shift.Y);
         }
         finally { window.Close(); }
     });
