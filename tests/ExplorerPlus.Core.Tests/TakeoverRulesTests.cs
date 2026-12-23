@@ -38,6 +38,16 @@ public class TakeoverRulesTests
     }
 
     [Theory]
+    [InlineData(@"E:\folder", @"E:\", true)]
+    [InlineData(@"E:\folder\", @"E:\", true)]
+    [InlineData(@"E:\a\b", @"E:\A\", true)]
+    [InlineData(@"\\server\share\folder", @"\\server\share\", true)]
+    [InlineData(@"E:\a\b", @"E:\", false)]
+    [InlineData(@"E:\", @"E:\", false)]
+    public void An_item_is_directly_in_its_folder_even_at_a_root(string item, string folder, bool expected) =>
+        Assert.Equal(expected, TakeoverRules.IsDirectlyIn(item, folder));
+
+    [Theory]
     [InlineData(ShellLocation.Known.ThisPC, ShellLocation.Known.ThisPC)]
     [InlineData(ShellLocation.Known.RecycleBin, ShellLocation.Known.RecycleBin)]
     [InlineData(ShellLocation.Known.Home, ShellLocation.Known.Home)]

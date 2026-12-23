@@ -14,7 +14,7 @@ public static class TakeoverRules
         return selected is not null && IsDirectlyIn(selected, path) ? ["/select," + selected] : [path];
     }
 
-    private static bool IsDirectlyIn(string item, string folder) =>
+    public static bool IsDirectlyIn(string item, string folder) =>
         Path.GetDirectoryName(item.TrimEnd('\\')) is { } parent &&
         parent.TrimEnd('\\').Equals(folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 }

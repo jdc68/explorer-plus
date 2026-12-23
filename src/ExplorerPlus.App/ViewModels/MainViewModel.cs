@@ -808,7 +808,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (files.Count == 0) return null;
         var sameFolder = destinationPath is not null &&
-                         files.All(f => string.Equals(Path.GetDirectoryName(f.TrimEnd('\\')), destinationPath.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+                         files.All(f => TakeoverRules.IsDirectlyIn(f, destinationPath));
         if (move && sameFolder) return null; // moving onto itself: nothing to do, as in Explorer
 
         var single = Path.GetFileName(files[0].TrimEnd('\\')) is { Length: > 0 } n ? n : files[0];

@@ -13,6 +13,7 @@ using System.Windows.Threading;
 using ExplorerPlus.App.Services;
 using ExplorerPlus.App.ViewModels;
 using ExplorerPlus.Core.Integration;
+using ExplorerPlus.Core.Navigation;
 using ExplorerPlus.Core.Shell;
 using ExplorerPlus.Interop;
 
@@ -171,7 +172,7 @@ public partial class MainWindow : Window
         Dispatcher.InvokeAsync(() =>
         {
             if (_pendingBrowse is { } pending && path is not null &&
-                string.Equals(Path.GetDirectoryName(path.TrimEnd('\\')), pending.Folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                TakeoverRules.IsDirectlyIn(path, pending.Folder))
             {
                 _pendingBrowse = pending with { Select = path };
                 return;
