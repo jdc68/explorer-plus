@@ -521,6 +521,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         if (files.Count == 0) return;
         foreach (var file in files) OpenedFiles.Note(file.Path);
+        if (await PlayerLink.TryOpenAsync(SelectedTab, files)) return;
         await LaunchAsync(() => ShellLauncher.OpenFilesAsync(files, Hwnd));
     }
 
@@ -611,6 +612,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     // the count it reached, or null for Cancel
     public Func<IReadOnlyList<string>, Task<DeleteCount?>>? ConfirmPermanentDelete { get; set; }
 
+    // a Player+ preview holds its file open
+    public Func<Task>? BeforeDelete { get; set; }
+
     public async Task DeleteAsync(IReadOnlyList<ItemViewModel> items, bool permanent)
     {
         if (items.Count == 0) return;
@@ -646,6 +650,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private async Task DeleteAsync(IReadOnlyList<Pidl> pidls, IReadOnlyList<string> paths, bool permanent, bool confirm, long expected = 0)
     {
+        if (BeforeDelete is { } before) await before();
         var (log, progress) = TrackedLog();
         // no shell progress window on our own walk
         using (progress)

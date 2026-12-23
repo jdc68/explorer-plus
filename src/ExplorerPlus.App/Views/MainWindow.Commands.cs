@@ -16,7 +16,6 @@ public partial class MainWindow
 {
     private const int PaletteLimit = 80;
     private List<PaletteEntry> _paletteEntries = [];
-    private QuickLookWindow? _quickLook;
     private long _lastTypeAhead;
 
     // ================= Command palette =================
@@ -380,6 +379,7 @@ public partial class MainWindow
             Add("Open in new tab", () => Await(() => ViewModel.OpenItemsAsync(selection, OpenTarget.NewTab)), "Ctrl+Enter", Glyphs.Tab);
             Add("Quick Look", ToggleQuickLook, "Space", "");
         }
+        AddPlayerCommands(list, tab, selection);
         Add("Copy as path", () => ViewModel.CopyPaths(selection), "Ctrl+Shift+C", "");
         if (selection.Count > 0) Add("Add to shelf", () => AddToShelf(selection), "Ctrl+Shift+S", Glyphs.Shelf);
         Add("Show shelf", () => ShelfWindow.ShowShelf(this), null, Glyphs.Shelf);
@@ -540,21 +540,6 @@ public partial class MainWindow
     }
 
     private bool IsTypingAhead => Environment.TickCount64 - _lastTypeAhead < 1000;
-
-    private void ToggleQuickLook()
-    {
-        if (_quickLook is not null) { CloseQuickLook(); return; }
-        if (Tab is not { } tab || tab.SelectedItems.Count == 0) return;
-        _quickLook = new QuickLookWindow(this, tab);
-        _quickLook.Closed += (_, _) => _quickLook = null;
-        _quickLook.Show();
-    }
-
-    private void CloseQuickLook()
-    {
-        _quickLook?.Close();
-        _quickLook = null;
-    }
 
     // ================= Batch rename =================
 

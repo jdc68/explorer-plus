@@ -27,6 +27,7 @@ To run from source instead: `dotnet run --project src/ExplorerPlus.App`.
 - **Folder sizes** in the Size column, filled in the background.
 - **Instant search** over every NTFS drive, like *Everything* (see below). Windows Search with `kind:`, `date:` and `size:` also works.
 - **Quick Look**: `Space` previews the selected file. There is also a preview pane (`Alt+P`) and a details pane (`Alt+Shift+P`).
+- **[Player+](https://github.com/jdc68/player-plus)**, when it is installed: `Space` plays photos, video and music, `Enter` opens them with the folder in the order you see it, and `Ctrl+Z` brings back what you deleted in the player.
 - **Batch rename** with find and replace, regex, numbering and a live preview. One `Ctrl+Z` undoes the whole batch.
 - **Undo and redo** for rename, new, copy, move and delete.
 - **Transfer queue**: copies and moves run one at a time, with Windows' own progress and conflict dialogs. Copies can be verified against the originals afterwards (off by default).

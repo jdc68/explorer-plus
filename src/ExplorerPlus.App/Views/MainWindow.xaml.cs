@@ -54,6 +54,7 @@ public partial class MainWindow : Window
         ViewModel.CopyShown += watch => CopyProgressWindow.Open(this, watch);
         ViewModel.VerifyFailed += result => VerifyWindow.Open(this, result);
         ViewModel.ConfirmPermanentDelete = ConfirmPermanentDeleteAsync;
+        ViewModel.BeforeDelete = () => _playerLook ? CloseQuickLookAsync() : Task.CompletedTask;
         DataContext = ViewModel;
         InitPane();
 
@@ -158,7 +159,7 @@ public partial class MainWindow : Window
         // so "Show in folder" in other apps finds this window
         _shellWindow = new ShellWindowRegistration(_hwnd, OnShellSelect, OnShellBrowse, () => Dispatcher.InvokeAsync(Close));
         _shellWindow.Navigated(Tab?.Location);
-        Activated += (_, _) => { _shellWindow.Activated(true); _ = ViewModel.RefreshClaudeAsync(); };
+        Activated += (_, _) => { _shellWindow.Activated(true); _ = ViewModel.RefreshClaudeAsync(); _ = PlayerLink.RefreshAsync(); };
         Deactivated += (_, _) => _shellWindow.Activated(false);
         Closed += (_, _) => _shellWindow.Dispose();
     }
@@ -248,6 +249,7 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        CloseQuickLook();
         // an owned window closes with its owner, and closing a copy's progress window cancels the copy
         foreach (var copy in OwnedWindows.OfType<CopyProgressWindow>().ToList()) copy.Release();
         foreach (var report in OwnedWindows.OfType<VerifyWindow>().ToList()) report.Release();
@@ -345,7 +347,7 @@ public partial class MainWindow : Window
                 _shellWindow?.Navigated(Tab?.Location);
                 break;
             case nameof(MainViewModel.SelectedTab):
-                if (_quickLook is { } ql && ql.Tab != Tab) CloseQuickLook();
+                if (IsLooking && _lookTab != Tab) CloseQuickLook();
                 UpdateActivePane();
                 break;
         }
@@ -1861,7 +1863,7 @@ public partial class MainWindow : Window
             case Key.P when mods == (ModifierKeys.Control | ModifierKeys.Shift):
                 // Ctrl+K first: some tools swallow Ctrl+Shift+P system-wide (seen on the dev machine).
                 e.Handled = true; ShowPalette(); return;
-            case Key.Escape when mods == ModifierKeys.None && _quickLook is not null:
+            case Key.Escape when mods == ModifierKeys.None && IsLooking:
                 e.Handled = true; CloseQuickLook(); return;
         }
 

@@ -123,6 +123,10 @@ public sealed class SettingsViewModel : ObservableObject
 
     public bool QueueTransfers { get => S.QueueTransfers; set => Change(() => S.QueueTransfers = value); }
     public bool VerifyCopies { get => S.VerifyCopies; set => Change(() => S.VerifyCopies = value); }
+    public bool HasPlayer => PlayerLink.App is not null;
+    public bool OpenInPlayer { get => S.OpenInPlayer; set => Change(() => S.OpenInPlayer = value); }
+    public bool PlayerQuickLook { get => S.PlayerQuickLook; set => Change(() => S.PlayerQuickLook = value); }
+    public bool FollowPlayer { get => S.FollowPlayer; set => Change(() => S.FollowPlayer = value); }
     public bool SmoothScrolling { get => S.SmoothScrolling; set => Change(() => S.SmoothScrolling = value); }
     public bool Animations { get => S.Animations; set => Change(() => S.Animations = value); }
 

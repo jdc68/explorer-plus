@@ -115,6 +115,7 @@ public partial class App : Application
             Current.Dispatcher.BeginInvoke(OnBusyChanged);
         };
         CutItems.Start();
+        PlayerLink.Start();
         HandleCommandLine(e.Args, fromOtherInstance: false);
         RenderWarmUp.Stop();
         ExplorerTakeover.Start(args =>
@@ -418,6 +419,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         ExplorerTakeover.Stop();
+        PlayerLink.Stop();
         ShellWindowRegistration.Flush(TimeSpan.FromSeconds(1));
         _instance?.Dispose();
         base.OnExit(e);

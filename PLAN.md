@@ -5,6 +5,7 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 ## Status (23 Dec 2026)
 
 - **Now:** I63, safe eject (the user, 23 Dec 2026). I76, animations, is done and released with 0.1.95.
+- **On the branch `feature/player-plus`, waiting for the user's checks:** I77, Player+ integration (the user, 23 Dec 2026). Not pushed or released until the user says so.
 - **Next, in the order chosen with the user (11 Dec 2026; specs at the top of section 6):** I63 safe eject with the name of the program that holds the drive.
 - **Backlog, far off:** I41 and I48 (tabs) and I47 (the text viewer), from the comparison with another file manager (section 6).
 - **Backlog, only when the user asks:** I14, Save and Open dialogs ([#9](https://github.com/jdc68/explorer-plus/issues/9)).
@@ -13,7 +14,7 @@ A fast, keyboard-friendly file manager for Windows 11, built for work and everyd
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
-- A new step takes the next free number (I77 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
+- A new step takes the next free number (I78 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
 - A step's "Decide with the user" lines are settled before it is built.
 - When a step is done, its spec and write-up (what was built, findings, how it was checked) move to HISTORY.md. Its "not tried by hand" items go to "Open checks" and anything left for later to "Loose ends". Section 7 is updated when files are added, section 8 when something is measured, and section 5 when the user makes a decision that must hold.
 
@@ -142,6 +143,7 @@ Hidden menu entries stay reachable with Shift+right-click, which shows the full,
 - **Git status shows by itself in repositories** (11 Dec 2026, I51): in Details, a folder inside a Git repository on a local drive gets the Git status column among its default columns ("Show Git status in repositories" in Settings ▸ Files and folders, on by default), unless the folder has columns of its own in `views.json`; never on a drive root or a network drive. The column reads itself again when the repository's `index` or `HEAD` changes. Clean items stay an empty cell, and there is no branch name in the status bar (option 3, declined).
 - **The accent is a signal, never decoration** (16 Dec 2026, with the user; I66 to I72 in HISTORY.md): it marks a state, a target or a match. Left out on purpose: accent on hover (rows, icons, tabs, sidebar), except drag targets; an accent keyboard focus rectangle; accent on command-bar icons, group headers, breadcrumbs, scrollbars and sidebar section headers; changing the gold star or the red near-full disk bar; colour on pinned tabs.
 - **Expanded folders are never remembered** (23 Dec 2026, I61): a session, a workspace, Back or a return to the folder shows the plain list again.
+- **Player+ and Explorer+ stay independent** (23 Dec 2026, I77): each works without the other and they share only the contract in [docs/player-plus-ipc.md](docs/player-plus-ipc.md), kept in both repositories. Whatever Player+ doesn't take goes the ordinary way (the shell, our own Quick Look). Enter hands a file to Player+ only when Windows opens that type with it.
 
 ## 6. Roadmap
 
@@ -271,6 +273,7 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
   - This PC with network drives and locations, a phone, an optical drive, and a USB stick plugged in and pulled while the page is open [I11].
   - Frequent folders: the right-click entries, the Settings checkbox, and a frequent folder on a share that goes offline [I12].
 - **Hover preview:** a monitor with another scale, HEIC and RAW through the shell thumbnail, the light theme, and the right pane [I13].
+- **Player+** [I77]: everything in the list of HISTORY.md, I77, on the user's own folders: Enter from a search, a tag and a sorted view, Quick Look with real photos and films, a player that is already playing, `Ctrl+Z` after a delete in the player, the four palette commands, the switches in Settings, and an Explorer+ next to a Player+ too old for the contract.
 
 ### Loose ends
 
@@ -294,6 +297,7 @@ Known gaps left on purpose, by design or until the user decides. The others beca
 - **Background mode** [I57]: the background still takes some CPU, the same as before EcoQoS: 4 to 70 ms a minute when nothing else of ours ran, about 0.33 s a minute while builds and other test instances were changing files; what wakes it wasn't traced (the shell change watches and `QuickAccessSync` are the likely ones). A disk usage or shelf window left open when the last main window closes keeps EcoQoS off until a main window closes again, since that is the only time it is turned on. The thumbnail cache isn't cleared: in the measured case it held a few MB, but after a long session of pictures it can hold up to its 192 MB budget in the background (not measured). After an hour in the background the next window took about 0.52 s to its first rows against 0.38 s after 5 minutes, with or without `EmptyWorkingSet` (one run each; not looked into).
 - **The saved index** [I74]: changes made to a drive by a system that doesn't write the USN journal (Linux in a dual boot) aren't noticed; turning instant search off and on again rebuilds it. The saved index of a drive that never comes back stays until the service is removed. A file with hard links is listed under one of its names only, as before.
 - **Our own instant item menu** with lazily loaded shell entries (section 1), the way to the menu's 30 ms target, isn't planned [I15].
+- **Player+** [I77]: the list in the player is a snapshot, so files that appear later don't join it. A file deleted in Player+ while Explorer+ isn't running doesn't get into the undo history. Quick Look goes to our own window while the player's window is open for something else.
 
 ## 7. Architecture
 
@@ -320,10 +324,10 @@ src/ExplorerPlus.Core          no WPF
                                data: PropertyReader, ThumbnailExtractor, PreviewHandlers, FolderSizeService,
                                  DriveService, GitStatus + GitWatcher (shared repository watch), FolderHistory, FileUsage, SizeFormat, NaturalComparer
   Navigation/                  PathParser, AddressText, ExplorerCommandLine, TakeoverRules
-  Integration/                 DefaultFileManager, InheritedEnvironment
+  Integration/                 DefaultFileManager, InheritedEnvironment, PlayerPlusApp (finds Player+, talks to it over the pipe)
   Threading/                   StaWorkerPool
 src/ExplorerPlus.App           WPF, .NET 10 Fluent theme; Program (single instance before WPF), App
-  Views/                       MainWindow (+ .Tabs, .Panes, .Commands, .Columns, .DragDrop, .Perf, .InUse), FileListView,
+  Views/                       MainWindow (+ .Tabs, .Panes, .Commands, .Columns, .DragDrop, .Perf, .InUse, .Player), FileListView,
                                VirtualizingWrapPanel, SmoothScroller, Motion (whether animations run), ListMotion (rows and icons slide to new places), ChevronBlock, TabMotion, ThumbImage (a thumbnail fades in over its icon), ScrollHold (keeps the rows on screen in place), AddressBar, EditBoxMenu, NameBlock (matched letters), DropMark (sidebar drop highlight), BreadcrumbPanel, PreviewHost,
                                HoverPreview + HoverPopup, QuickLookWindow, BatchRenameWindow, CompareWindow,
                                InUseWindow, DiskUsageWindow + DiskCharts, ShelfWindow, SettingsWindow, PromptWindow,
@@ -335,7 +339,7 @@ src/ExplorerPlus.App           WPF, .NET 10 Fluent theme; Program (single instan
                                ThumbnailService, PreviewLoader, FolderSizeWatcher, ShellChangeWatcher, TreeWatcher (changes in expanded folders), UndoService,
                                TransferQueue, CopyWatch, BusyOperations (running file operations, for quitting), EfficiencyMode (EcoQoS and a very low memory priority in the background), PasteData (a picture or text pasted as a file), CutItems, DeletedPaths, Stars, Tags, Workspaces, QuickAccess, QuickAccessSync, SpringState (holding a drag opens a place), EdgeScroll (scrolling during a drag),
                                FrequentFolders, OpenedFiles, JumpLists, ShellWindowRegistration + ShellWindowSite, ExplorerTakeover, IndexServiceSetup,
-                               PerfProbe
+                               PerfProbe, PlayerLink (Player+: opening with the view's list, Quick Look, undo of its deletes)
 installer/                     WiX 5 per-user MSI (Package.wxs), build.ps1 (build, install, release), perf.ps1,
                                winget manifest templates
 tests/ExplorerPlus.Core.Tests  xUnit on the real shell and temp folders; one file per area (EnumerationTests,

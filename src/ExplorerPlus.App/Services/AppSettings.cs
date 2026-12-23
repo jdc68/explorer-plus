@@ -113,6 +113,11 @@ public sealed class AppSettings
 
     public bool VerifyCopies { get; set; }
 
+    // Player+, when it is installed
+    public bool OpenInPlayer { get; set; } = true;
+    public bool PlayerQuickLook { get; set; } = true;
+    public bool FollowPlayer { get; set; }
+
     public bool SmoothScrolling { get; set; } = true;
     public bool Animations { get; set; } = true;
 

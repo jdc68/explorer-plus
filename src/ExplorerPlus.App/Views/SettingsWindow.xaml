@@ -167,6 +167,15 @@
                     <TextBlock Text="After a copy, reads the new files back from the disk and compares them with the originals. This takes at least as long as the copy itself, longer on a hard disk or with many small files. Moves and drops from other apps aren't verified." Style="{StaticResource Hint}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
+            <Border Style="{StaticResource Card}" Visibility="{Binding HasPlayer, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <CheckBox Content="Open photos, video and music in Player+ with the list on screen" IsChecked="{Binding OpenInPlayer}" Margin="0" />
+                    <TextBlock Text="Player+ gets the files in the order shown here, with the filter, search results and selection. Only for the types Windows opens with Player+." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                    <CheckBox Content="Quick Look at photos, video and music in Player+" IsChecked="{Binding PlayerQuickLook}" />
+                    <CheckBox Content="Select the file Player+ moves to" IsChecked="{Binding FollowPlayer}" />
+                    <TextBlock Text="The selection here follows while you go through the list in Player+." Style="{StaticResource Hint}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
             <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <CheckBox Content="Show hidden files and folders" IsChecked="{Binding ShowHiddenFiles}" Margin="0" />

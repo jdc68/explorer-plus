@@ -150,6 +150,10 @@ public struct MEMORY_PRIORITY_INFORMATION
 public static class Kernel32
 {
     public const int FindExInfoBasic = 1;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out int processId);
     public const int FindExSearchNameMatch = 0;
     public const int FIND_FIRST_EX_LARGE_FETCH = 2;
     public static readonly IntPtr INVALID_HANDLE_VALUE = new(-1);
@@ -400,6 +404,9 @@ public static class User32
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

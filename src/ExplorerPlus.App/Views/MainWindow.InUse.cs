@@ -68,9 +68,9 @@ public partial class MainWindow
     private async Task<bool> ReleaseOwnHoldsAsync(IReadOnlyList<string> paths)
     {
         var released = false;
-        if (_quickLook is not null)
+        if (IsLooking)
         {
-            CloseQuickLook();
+            await CloseQuickLookAsync();
             released = true;
         }
         if (ViewModel.Pane.HandlerTarget is { } target && paths.Any(p => FileLocks.IsSameOrUnder(target.Path, p)))
