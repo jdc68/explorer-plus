@@ -37,6 +37,7 @@ public static class PerfProbe
             if (Mode == "filter") await MeasureFilterOnlyAsync(window, result);
             if (Mode == "menu") await MeasureMenusAsync(window, result, 15);
             if (Mode == "load") await MeasureLoadsAsync(window, result, 5);
+            if (Mode == "tree") await MeasureTreeAsync(window, result);
             if (Mode == "list") await MeasureListAsync(window, result);
         }
         catch (Exception ex) { result["error"] = ex.ToString(); }
@@ -84,6 +85,46 @@ public static class PerfProbe
         await MeasureMenusAsync(window, result, 6);
 
         await MeasureLoadsAsync(window, result, 3);
+        await MeasureTreeAsync(window, result);
+    }
+
+    // 10,000 rows expanded in a small folder, and 100 in the 100,000-file one
+    private static async Task MeasureTreeAsync(MainWindow window, Dictionary<string, object?> result)
+    {
+        var tab = window.PerfTab!;
+        var small = Path.Combine(Root!, "100k", "inside");
+        Directory.CreateDirectory(small);
+        for (var i = 0; i < 100; i++) File.WriteAllText(Path.Combine(small, $"in{i}.txt"), "");
+        AppSettings.Current.ExpandFolders = true;
+        try
+        {
+            await Navigate(tab, await Resolve(Root!));
+            result["tree10k"] = await Toggle(tab, "10k");
+            result["treeScroll10k"] = await window.MeasureScrollAsync();
+            await Toggle(tab, "10k");
+            await Navigate(tab, await Resolve(Path.Combine(Root!, "100k")));
+            await Task.Delay(1500);
+            var runs = new List<object>();
+            for (var i = 0; i < 6; i++) runs.Add(await Toggle(tab, "inside"));
+            result["treeIn100k"] = runs;
+        }
+        finally
+        {
+            AppSettings.Current.ExpandFolders = false;
+            Directory.Delete(small, true);
+        }
+    }
+
+    private static async Task<object> Toggle(TabViewModel tab, string name)
+    {
+        using var lag = new UiLagMonitor(Dispatcher.CurrentDispatcher);
+        var row = tab.Items.First(i => i.Name == name);
+        var watch = Stopwatch.StartNew();
+        await tab.ToggleExpandedAsync(row);
+        await Rendered();
+        var ms = watch.Elapsed.TotalMilliseconds;
+        await Task.Delay(500);
+        return new { ms, shown = tab.Items.Count, maxUiLagMs = lag.MaxMs };
     }
 
     private static async Task MeasureLoadsAsync(MainWindow window, Dictionary<string, object?> result, int count)

@@ -1,10 +1,14 @@
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ExplorerPlus.App.ViewModels;
 using ExplorerPlus.Interop;
 
 namespace ExplorerPlus.App.Views;
@@ -65,7 +69,54 @@ public sealed class FileListView : ListView
     // filter keystroke; rows keep their name, path and selection, and their cells are there for screen readers (I36)
     private sealed class RowPeer(object item, SelectorAutomationPeer owner) : ListBoxItemAutomationPeer(item, owner)
     {
+        private Expander? _expander;
+
         protected override List<AutomationPeer>? GetChildrenCore() => null;
+        public override object GetPattern(PatternInterface pattern) => Expander.For(pattern, Item, owner, ref _expander) ?? base.GetPattern(pattern);
+        protected override string GetItemStatusCore() => Expander.LevelOf(Item) ?? base.GetItemStatusCore();
+    }
+
+    private sealed class CellsRowPeer(object item, ListViewAutomationPeer owner) : GridViewItemAutomationPeer(item, owner)
+    {
+        private Expander? _expander;
+
+        public override object GetPattern(PatternInterface pattern) => Expander.For(pattern, Item, owner, ref _expander) ?? base.GetPattern(pattern);
+        protected override string GetItemStatusCore() => Expander.LevelOf(Item) ?? base.GetItemStatusCore();
+    }
+
+    // folders that expand in the list, for screen readers
+    private sealed class Expander : IExpandCollapseProvider
+    {
+        private readonly ItemViewModel _item;
+        private readonly RealizedItemsPeer _list;
+
+        private Expander(ItemViewModel item, RealizedItemsPeer list)
+        {
+            _item = item;
+            _list = list;
+            PropertyChangedEventManager.AddHandler(_item, OnExpanded, nameof(ItemViewModel.IsExpanded));
+        }
+
+        public static object? For(PatternInterface pattern, object item, AutomationPeer list, ref Expander? made) =>
+            pattern == PatternInterface.ExpandCollapse && item is ItemViewModel { HasChevron: true } folder && TabOf(list) is not null
+                ? made ??= new Expander(folder, (RealizedItemsPeer)list) : null;
+
+        public static string? LevelOf(object item) => item is ItemViewModel { Parent: not null } row ? $"Level {row.Depth + 1}" : null;
+
+        private static TabViewModel? TabOf(AutomationPeer list) =>
+            ((RealizedItemsPeer)list).Owner is FileListView { DataContext: TabViewModel { IsTree: true } tab } ? tab : null;
+
+        public ExpandCollapseState ExpandCollapseState => StateOf(_item.IsExpanded);
+
+        public void Expand() { if (TabOf(_list) is { } tab) _ = tab.ExpandAsync(_item); }
+
+        public void Collapse() { if (TabOf(_list) is { } tab) _ = tab.CollapseAsync(_item); }
+
+        private static ExpandCollapseState StateOf(bool open) => open ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+
+        private void OnExpanded(object? sender, PropertyChangedEventArgs e) =>
+            _list.PeerOf(_item)?.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+                StateOf(!_item.IsExpanded), StateOf(_item.IsExpanded));
     }
 
     private sealed class RealizedItemsPeer(FileListView owner) : ListViewAutomationPeer(owner)
@@ -78,7 +129,9 @@ public sealed class FileListView : ListView
         public void SetViewPeer(IViewAutomationPeer peer) => ViewAutomationPeer = peer;
 
         protected override ItemAutomationPeer CreateItemAutomationPeer(object item) =>
-            _cells ? base.CreateItemAutomationPeer(item) : new RowPeer(item, this);
+            !_cells ? new RowPeer(item, this) : owner.View is GridView ? new CellsRowPeer(item, this) : base.CreateItemAutomationPeer(item);
+
+        public AutomationPeer? PeerOf(object item) => _peers.GetValueOrDefault(item);
 
         protected override List<AutomationPeer>? GetChildrenCore()
         {

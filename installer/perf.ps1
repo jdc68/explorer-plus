@@ -119,6 +119,8 @@ $rows = @(
         "$(Format-Ms (Get-Median $filter)) median to the frame, UI busy $(Format-Ms (Get-Median $filterBusy)) median ($(Format-Ms (($filterBusy | Measure-Object -Maximum).Maximum)) worst of $($filter.Count))"),
     @("Scrolling, 10k items (Details)", "-",
         "page step $(Format-Ms (Get-Median @($full.scroll10k.pages))), tenth-of-a-page step $(Format-Ms (Get-Median @($full.scroll10k.wheel))) median, each until the UI is idle"),
+    @("Folder expanded in the list", "-",
+        "10,000 files in $(Format-Ms $full.tree10k.ms) (page step then $(Format-Ms (Get-Median @($full.treeScroll10k.pages)))); 100 files inside the 100,000-file folder in $(Format-Ms (Get-Median @($full.treeIn100k | ForEach-Object { $_.ms }))), longest UI stall $(Format-Ms (($full.treeIn100k | ForEach-Object { $_.maxUiLagMs } | Measure-Object -Maximum).Maximum))"),
     @("Idle memory, 1 tab (Home)", "-",
         ("{0:N0} MB working set, {1:N0} MB private" -f $full.memory1Tab.workingSetMb, $full.memory1Tab.privateMb)),
     @("Idle memory, 3 tabs", "< 150 MB",

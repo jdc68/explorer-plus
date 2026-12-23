@@ -28,6 +28,7 @@ public sealed class AppSettings
 
     // the Git status column by default inside repositories
     public bool ShowGitStatus { get; set; } = true;
+    public bool ExpandFolders { get; set; }
 
     // Bloat review defaults (user can flip any of these).
     public bool ShowGallery { get; set; }

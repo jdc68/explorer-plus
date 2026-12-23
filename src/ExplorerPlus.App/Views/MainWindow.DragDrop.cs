@@ -51,7 +51,7 @@ public partial class MainWindow
 
     private void StartDrag()
     {
-        var items = Selection;
+        var items = ItemViewModel.Outermost(Selection).ToList();
         if (items.Count == 0 || _renaming is not null) return;
         List<Pidl> pidls;
         try { pidls = items.Select(i => i.Entry.GetPidl()).ToList(); }
@@ -506,13 +506,20 @@ public partial class MainWindow
                 item.IsFolder && !scrolling ? new Hold(item, () => HoldNavigate(tab, () => MainViewModel.GetBrowseTargetAsync(item))) : null);
             return;
         }
+        // a file inside an expanded folder stands for that folder
+        if (row?.DataContext is ItemViewModel { Parent: { Entry.Path: { } parentPath } parent })
+        {
+            if (IsBeingDragged(parent)) DragOverTarget(e, null, () => null);
+            else DragOverTarget(e, parent, () => parent.Entry.GetPidl() is { } p ? (p, false) : null, p => new DropFolder(p, parentPath, parent.Name));
+            return;
+        }
         // not the tab: that is its place in the strip
         DragOverTarget(e, location, () => (location.Pidl, true), FolderOf(location));
     }
 
-    // by path: the rows are new ones once the list was left and came back
+    // by path: the rows are new ones once the list was left and came back. Rows inside a dragged folder count too
     private static bool IsBeingDragged(ItemViewModel item) =>
-        item.Entry.Path is { } path && _internalDragPaths?.Contains(path, StringComparer.OrdinalIgnoreCase) == true;
+        item.Entry.Path is { } path && _internalDragPaths?.Any(p => FileLocks.IsSameOrUnder(path, p)) == true;
 
     private static Func<Pidl, DropFolder?> FolderOf(ShellLocation location) =>
         p => location is { IsFileSystemFolder: true, FileSystemPath: { } path } ? new DropFolder(p, path, location.DisplayName) : null;

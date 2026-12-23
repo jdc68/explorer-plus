@@ -61,7 +61,7 @@ public partial class MainWindow
     {
         // x:Shared="False": every pane gets its own GridView (a view can only belong to one list).
         var pane = new FilePane(list, marquee, host, right) { DetailsView = (GridView)FindResource("DetailsGridView") };
-        pane.SelectionRequested = items => SelectItems(pane, items, scroll: true);
+        pane.SelectionRequested = items => SelectItems(pane, items, scroll: pane.Tab?.SelectsInPlace != true);
         pane.ScrollToTopRequested = () => ScrollToTop(pane);
         pane.ScrollToOffsetRequested = offset => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
@@ -90,6 +90,7 @@ public partial class MainWindow
             old.ScrollToTopRequested -= pane.ScrollToTopRequested;
             old.ScrollToOffsetRequested -= pane.ScrollToOffsetRequested;
             old.ReadScrollOffset = null;
+            old.HoldScroll = null;
             old.RenameRequested -= pane.RenameRequested;
             old.PropertyChanged -= pane.TabChanged;
             SmoothScroller.Stop(ScrollViewerOf(pane.List));
@@ -111,8 +112,10 @@ public partial class MainWindow
         tab.ScrollToTopRequested += pane.ScrollToTopRequested;
         tab.ScrollToOffsetRequested += pane.ScrollToOffsetRequested;
         tab.ReadScrollOffset = () => ScrollViewerOf(pane.List)?.VerticalOffset ?? 0;
+        tab.HoldScroll = () => ScrollHold.Take(pane.List);
         tab.RenameRequested += pane.RenameRequested;
         tab.PropertyChanged += pane.TabChanged;
+        ApplyNameCell(pane, tab);
         RebuildColumns(pane, tab);
         ApplyViewMode(pane, tab.ViewMode);
 
@@ -142,6 +145,9 @@ public partial class MainWindow
         {
             case nameof(TabViewModel.ViewMode) or nameof(TabViewModel.GroupBy):
                 ApplyViewMode(pane, tab.ViewMode);
+                break;
+            case nameof(TabViewModel.IsTree):
+                ApplyNameCell(pane, tab);
                 break;
             case nameof(TabViewModel.SortColumn) or nameof(TabViewModel.SortAscending) or nameof(TabViewModel.SortKey):
                 UpdateSortGlyphs(pane, tab);

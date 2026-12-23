@@ -22,9 +22,10 @@ public sealed class ItemViewModel : ObservableObject
     private bool _thumbRequested;
     private bool _sizePending;
 
-    public ItemViewModel(FolderEntry entry)
+    public ItemViewModel(FolderEntry entry, ItemViewModel? parent = null)
     {
         _entry = entry;
+        Parent = parent;
         _iconIndex = entry.IconIndex;
         if (AppSettings.Current.ShowFolderSizes) _folderSize = entry.KnownFolderSize;
     }
@@ -34,6 +35,45 @@ public sealed class ItemViewModel : ObservableObject
     public string Name => _entry.Name;
 
     public bool IsFolder => _entry.IsFolder;
+
+    // ---------- Folders expanded in the list ----------
+
+    private bool _isExpanded;
+
+    // the expanded folder this row is shown under
+    public ItemViewModel? Parent { get; }
+
+    public int Depth => Parent is null ? 0 : Parent.Depth + 1;
+
+    public bool HasChevron => _entry.IsFolder && _entry.Path is not null;
+
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set => Set(ref _isExpanded, value);
+    }
+
+    public Thickness TreeIndent => new(Depth * 20, 0, 0, 0);
+
+    public bool IsInside(ItemViewModel folder)
+    {
+        for (var up = Parent; up is not null; up = up.Parent)
+            if (up == folder) return true;
+        return false;
+    }
+
+    // a folder and rows inside it: the folder alone stands for all of them
+    public static IReadOnlyList<ItemViewModel> Outermost(IReadOnlyList<ItemViewModel> items)
+    {
+        if (items.All(i => i.Parent is null)) return items;
+        var all = items.ToHashSet();
+        return items.Where(i =>
+        {
+            for (var up = i.Parent; up is not null; up = up.Parent)
+                if (all.Contains(up)) return false;
+            return true;
+        }).ToList();
+    }
 
     public string DisplayName
     {

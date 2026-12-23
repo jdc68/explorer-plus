@@ -617,6 +617,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         // Deleting from the Recycle Bin is always for good.
         var inBin = SelectedTab?.IsRecycleBin == true;
         if (inBin) permanent = true;
+        items = ItemViewModel.Outermost(items);
         var pidls = await Task.WhenAll(items.Select(i => i.Entry.GetPidlAsync()));
         var paths = items.Select(i => i.Entry.Path).OfType<string>().ToList();
         if (paths.Count != items.Count) paths = [];
@@ -731,7 +732,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public async Task CopyToClipboardAsync(IReadOnlyList<ItemViewModel> items, bool cut)
     {
         if (items.Count == 0) return;
-        var pidls = await Task.WhenAll(items.Select(i => i.Entry.GetPidlAsync()));
+        var pidls = await Task.WhenAll(ItemViewModel.Outermost(items).Select(i => i.Entry.GetPidlAsync()));
         if (!ShellClipboard.SetItems(pidls, cut, Hwnd)) ShowNotice("Couldn't copy to the clipboard.");
     }
 
@@ -887,7 +888,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (OtherPane is not { } other) { ShowNotice("Split the tab into two panes first (Ctrl+\\)."); return; }
         if (other.Location is not { IsFileSystemFolder: true } target) { ShowNotice("The other pane isn't showing a folder you can copy to."); return; }
-        var files = items.Select(i => i.Entry.Path).OfType<string>().ToList();
+        var files = ItemViewModel.Outermost(items).Select(i => i.Entry.Path).OfType<string>().ToList();
         if (files.Count == 0) { ShowNotice(items.Count == 0 ? "Select the items first." : "Only files and folders can be copied to the other pane."); return; }
         await TransferAsync(files, target.Pidl, target.FileSystemPath, target.DisplayName, move);
     }
@@ -1004,11 +1005,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public async Task CompressAsync(IReadOnlyList<ItemViewModel> items, ArchiveFormat format)
     {
+        items = ItemViewModel.Outermost(items);
         var sources = items.Select(i => i.Entry.Path).OfType<string>().ToList();
         if (sources.Count == 0 || _archiveCts is not null) return;
         var tab = SelectedTab;
-        var here = tab?.Location?.IsFileSystemFolder == true ? tab.Location.FileSystemPath : null;
-        // From Home or search results the archive goes next to the first item.
+        var here = tab?.Location?.IsFileSystemFolder == true && items.Any(i => i.Parent is null) ? tab.Location.FileSystemPath : null;
+        // From Home, search results or an expanded folder the archive goes next to the first item.
         var folder = here ?? Path.GetDirectoryName(sources[0].TrimEnd('\\'))!;
         var baseName = Archives.BaseName(Archives.SuggestName(sources, format));
         var target = Path.Combine(folder, FileOperations.UniqueName(folder, baseName, Archives.Extension(format)));
@@ -1029,7 +1031,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (archives.Count == 0 || _archiveCts is not null) return;
         foreach (var archive in archives)
         {
-            var tab = SelectedTab;
+            var tab = items.Any(i => i.Entry.Path == archive && i.Parent is not null) ? null : SelectedTab;
             await RunArchiveJobAsync($"Extracting \u201c{Path.GetFileName(archive)}\u201d", (progress, ct) => Archives.ExtractAsync(archive, progress, ct), created =>
             {
                 UndoService.Push(new CreatedRecord([created], "Extract"));

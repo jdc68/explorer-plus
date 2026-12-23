@@ -33,6 +33,13 @@ public partial class MainWindow
         pane.DetailsView.Columns.CollectionChanged += (s, e) => OnColumnsCollectionChanged(pane, e);
     }
 
+    private void ApplyNameCell(FilePane pane, TabViewModel tab)
+    {
+        var cell = (DataTemplate)FindResource(tab.IsTree ? "TreeNameCell" : "NameCell");
+        var column = pane.ColumnCache[ColumnCatalog.Name];
+        if (column.CellTemplate != cell) column.CellTemplate = cell;
+    }
+
     private GridViewColumn ColumnFor(FilePane pane, string id)
     {
         if (pane.ColumnCache.TryGetValue(id, out var cached)) return cached;

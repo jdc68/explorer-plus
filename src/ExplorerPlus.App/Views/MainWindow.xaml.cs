@@ -917,6 +917,7 @@ public partial class MainWindow : Window
     {
         if (e.ChangedButton != MouseButton.Left || _renaming is not null) return;
         e.Handled = true;
+        if (ChevronItem(e) is not null) return;
         var target = Keyboard.Modifiers.HasFlag(ModifierKeys.Control) ? OpenTarget.NewTab : OpenTarget.Here;
         await ViewModel.OpenItemsAsync(Selection, target);
     }
@@ -928,6 +929,9 @@ public partial class MainWindow : Window
         if (item.IsFolder || item.Entry.IsBrowsableFile) await ViewModel.OpenItemsAsync([item], OpenTarget.NewTab);
     }
 
+    private static ItemViewModel? ChevronItem(RoutedEventArgs e) =>
+        e.OriginalSource is Border { Tag: "Chevron", DataContext: ItemViewModel { HasChevron: true } item } ? item : null;
+
     private void OnFileListMouseDown(object sender, MouseButtonEventArgs e)
     {
         var source = e.OriginalSource as DependencyObject;
@@ -935,6 +939,14 @@ public partial class MainWindow : Window
         _deferredSelect = null;
         if (FindAncestor<ListViewItem>(source) is { } row)
         {
+            if (ChevronItem(e) is { } folder && Tab is { } tab)
+            {
+                e.Handled = true;
+                _pressOnItem = false;
+                row.Focus();
+                _ = ToggleExpandedAsync(tab, folder);
+                return;
+            }
             _pressOnItem = true;
             if (FindAncestor<CheckBox>(source) is not null || FindAncestor<TextBox>(source) is not null) return;
             // Pressing on one of several selected items must keep the selection, or it couldn't be dragged.
@@ -1007,7 +1019,38 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 MoveInGrid(panel, e.Key, mods);
                 break;
+            case Key.Left or Key.Right when mods == ModifierKeys.None && tab.IsTree && Keyboard.FocusedElement is ListViewItem { DataContext: ItemViewModel row }:
+                e.Handled = true;
+                if (row.IsExpanded != (e.Key == Key.Right) && (row.IsExpanded || row.HasChevron)) await ToggleExpandedAsync(tab, row);
+                else if (e.Key == Key.Left && row.Parent is { } parent) MoveTo(parent);
+                else if (e.Key == Key.Right && row.IsExpanded && FileList.Items.IndexOf(row) + 1 is var next && next < FileList.Items.Count
+                         && FileList.Items[next] is ItemViewModel inside && inside.Parent == row) MoveTo(inside);
+                break;
         }
+    }
+
+    private void MoveTo(ItemViewModel item)
+    {
+        FileList.SelectedItem = item;
+        _active.AnchorIndex = FileList.Items.IndexOf(item);
+        ScrollToAndFocus(item);
+    }
+
+    private void ScrollToAndFocus(object item)
+    {
+        FileList.ScrollIntoView(item);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (FileList.ItemContainerGenerator.ContainerFromItem(item) is ListViewItem c) c.Focus();
+        });
+    }
+
+    private async Task ToggleExpandedAsync(TabViewModel tab, ItemViewModel item)
+    {
+        var list = FileList;
+        await tab.ToggleExpandedAsync(item);
+        // many rows at once rebuild the list, and the focused row goes with it
+        if (list == FileList && Tab == tab && Keyboard.FocusedElement is ListView or null or Window) ScrollToAndFocus(item);
     }
 
     /// <summary>Arrow keys in icon/list/tile layouts move by cell (rows and columns), with Shift and Ctrl as in Explorer.</summary>
@@ -1038,11 +1081,7 @@ public partial class MainWindow : Window
             FileList.SelectedItem = item;
             _active.AnchorIndex = target;
         }
-        FileList.ScrollIntoView(item);
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
-        {
-            if (FileList.ItemContainerGenerator.ContainerFromItem(item) is ListViewItem c) c.Focus();
-        });
+        ScrollToAndFocus(item);
     }
 
     // ================= Inline rename =================
@@ -1135,10 +1174,11 @@ public partial class MainWindow : Window
                          "Rename", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
         }
+        var folder = Path.GetDirectoryName(item.Entry.Path?.TrimEnd('\\'));
         var renamed0 = await ViewModel.RenameAsync(item, newName);
         // Search results don't get change notifications; reload them so the new name shows.
         if (renamed0 && Tab is { IsSearch: true } searchTab) await searchTab.RefreshAsync();
-        if (Tab?.FindByName(newName) is { } renamed) SelectItems([renamed], scroll: true);
+        if (folder is not null && Tab?.FindByPath(Path.Combine(folder, newName)) is { } renamed) SelectItems([renamed], scroll: true);
     }
 
     // ================= Native context menus =================
@@ -1224,6 +1264,8 @@ public partial class MainWindow : Window
         else ShowBackgroundMenu((int)screen.X, (int)screen.Y);
     }
 
+    private string? FolderOfItems(IReadOnlyList<ItemViewModel> items) => items[0].Parent?.Entry.Path ?? Tab?.Location?.FileSystemPath;
+
     private void ShowItemsMenu(IReadOnlyList<ItemViewModel> items, int x, int y)
     {
         var location = Tab?.Location;
@@ -1231,7 +1273,7 @@ public partial class MainWindow : Window
         try { pidls = items.Select(i => i.Entry.GetPidl()).ToList(); }
         catch { return; }
 
-        using var menu = TakeReadyMenu(items) ?? ShellContextMenu.ForItems(pidls, _hwnd, location?.FileSystemPath);
+        using var menu = TakeReadyMenu(items) ?? ShellContextMenu.ForItems(pidls, _hwnd, FolderOfItems(items));
         if (menu is null)
         {
             // Home and search results can span folders; the shell only builds menus for one folder at a time.
@@ -1282,7 +1324,7 @@ public partial class MainWindow : Window
         List<Pidl> pidls;
         try { pidls = items.Select(i => i.Entry.GetPidl()).ToList(); }
         catch { return; }
-        var menu = ShellContextMenu.ForItems(pidls, _hwnd, Tab.Location?.FileSystemPath);
+        var menu = ShellContextMenu.ForItems(pidls, _hwnd, FolderOfItems(items));
         if (menu is null) return;
         menu.Prepare(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), MenuFilter);
         _readyMenu = (items, menu, Environment.TickCount64);
@@ -1579,7 +1621,7 @@ public partial class MainWindow : Window
         try
         {
             var pidls = items.Select(i => i.Entry.GetPidl()).ToList();
-            using var menu = ShellContextMenu.ForItems(pidls, _hwnd, Tab?.Location?.FileSystemPath);
+            using var menu = ShellContextMenu.ForItems(pidls, _hwnd, FolderOfItems(items));
             menu?.InvokeVerb(verb, _hwnd);
         }
         catch (Exception ex) { ViewModel.ShowNotice(ex.Message); }
@@ -1819,7 +1861,7 @@ public partial class MainWindow : Window
             case Key.C when mods == (ModifierKeys.Control | ModifierKeys.Shift):
                 e.Handled = true; ViewModel.CopyPaths(Selection); break;
             case Key.S when mods == (ModifierKeys.Control | ModifierKeys.Shift):
-                e.Handled = true; AddToShelf(Selection); break;
+                e.Handled = true; AddToShelf(ItemViewModel.Outermost(Selection)); break;
             case Key.Delete when mods is ModifierKeys.None or ModifierKeys.Shift:
                 e.Handled = true; await ViewModel.DeleteAsync(Selection, permanent: mods == ModifierKeys.Shift); break;
             case Key.F2 when mods == ModifierKeys.None && FileList.SelectedItems.Count > 1:
@@ -1921,7 +1963,7 @@ public partial class MainWindow : Window
         return null;
     }
 
-    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    internal static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {

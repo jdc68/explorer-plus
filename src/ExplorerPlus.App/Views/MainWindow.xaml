@@ -404,26 +404,55 @@
                 </TextBlock>
             </Grid>
         </DataTemplate>
+
+        <DataTemplate x:Key="NameCell" DataType="{x:Type vm:ItemViewModel}">
+            <DockPanel Opacity="{Binding ItemOpacity}">
+                <ContentControl DockPanel.Dock="Left" Style="{StaticResource CheckBoxHost}" Margin="0,0,8,0" />
+                <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,8,0" />
+                <ContentControl DockPanel.Dock="Right" Style="{StaticResource StarHost}" />
+                <ContentControl DockPanel.Dock="Right" Style="{StaticResource QuickAccessHost}" />
+                <Grid>
+                    <views:NameBlock FileName="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVis}}" />
+                    <ContentControl Style="{StaticResource RenameHost}" />
+                </Grid>
+            </DockPanel>
+        </DataTemplate>
+
+        <!-- Folders that expand in the list: the setting swaps this cell in, so a plain list has nothing extra in its rows -->
+        <DataTemplate x:Key="TreeNameCell" DataType="{x:Type vm:ItemViewModel}">
+            <DockPanel>
+                <Border DockPanel.Dock="Left" Tag="Chevron" Width="20" Margin="{Binding TreeIndent}" Background="Transparent">
+                    <TextBlock FontFamily="{StaticResource IconFont}" FontSize="10" IsHitTestVisible="False"
+                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Text" Value="&#xE76C;" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                        <Setter Property="Text" Value="&#xE70D;" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding HasChevron}" Value="False">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Border>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource NameCell}" Focusable="False" />
+            </DockPanel>
+        </DataTemplate>
+
         <GridView x:Key="DetailsGridView" x:Shared="False" AllowsColumnReorder="True">
-            <GridViewColumn Width="360">
+            <GridViewColumn Width="360" CellTemplate="{StaticResource NameCell}">
                 <GridViewColumn.Header>
                     <GridViewColumnHeader Tag="Name" Content="Name" HorizontalContentAlignment="Left" Padding="8,0,0,0" />
                 </GridViewColumn.Header>
-                <GridViewColumn.CellTemplate>
-                    <DataTemplate DataType="{x:Type vm:ItemViewModel}">
-                        <DockPanel Opacity="{Binding ItemOpacity}">
-                            <ContentControl DockPanel.Dock="Left" Style="{StaticResource CheckBoxHost}" Margin="0,0,8,0" />
-                            <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,8,0" />
-                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource StarHost}" />
-                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource QuickAccessHost}" />
-                            <Grid>
-                                <views:NameBlock FileName="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                           Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVis}}" />
-                                <ContentControl Style="{StaticResource RenameHost}" />
-                            </Grid>
-                        </DockPanel>
-                    </DataTemplate>
-                </GridViewColumn.CellTemplate>
             </GridViewColumn>
             <GridViewColumn Width="160" DisplayMemberBinding="{Binding ModifiedText}">
                 <GridViewColumn.Header>

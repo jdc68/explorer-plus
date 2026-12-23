@@ -25,7 +25,7 @@ public sealed class BreadcrumbSegment(ShellLocation location) : ObservableObject
     }
 }
 
-public sealed class TabViewModel : ObservableObject, IDisposable
+public sealed partial class TabViewModel : ObservableObject, IDisposable
 {
     private readonly List<ShellLocation> _back = [];
     private readonly List<ShellLocation> _forward = [];
@@ -324,6 +324,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             {
                 // Where the folder was before its first letter filtered it, for coming back from typed results
                 if (wasEmpty && _location is not null) CaptureTypedFrom();
+                UpdateTree();
                 _ = ApplyViewAsync(keepSelection: true, filterOnly: true);
             }
             ScheduleTypedSearch();
@@ -407,6 +408,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(FilterText));
         }
 
+        ForgetExpanded();
         _watch?.Dispose();
         _watch = WatchFor(location);
         _sizeTracking?.Dispose();
@@ -415,6 +417,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         ForgetRepository();
 
         ApplyRememberedView();
+        UpdateTree();
         _ = FindRepositoryAsync(location);
         _ = LoadBreadcrumbAsync(location);
         _ = LoadIconAsync(location);
@@ -497,7 +500,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private void OnRepositoryChanged(int version)
     {
         if (version != _gitVersion) return;
-        foreach (var item in _all) item.ForgetCustomColumns(ColumnCatalog.Git);
+        foreach (var item in AllRows) item.ForgetCustomColumns(ColumnCatalog.Git);
     }
 
     private List<string> DefaultColumns(FolderContent content) =>
@@ -599,7 +602,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
 
     private void CaptureTypedFrom()
     {
-        _typedFromSelection = _selectedItems.Select(i => i.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _typedFromSelection = _selectedItems.Select(SelectionKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _typedFromScroll = ReadScrollOffset?.Invoke() ?? 0;
     }
 
@@ -651,7 +654,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
 
     public Place? MarkPlace() => _location is null ? null
         : new Place(_location, [.. _back], [.. _forward], _typedFrom, _filterText,
-            _selectedItems.Select(i => i.Name).ToHashSet(StringComparer.OrdinalIgnoreCase), ReadScrollOffset?.Invoke() ?? SavedScrollOffset);
+            _selectedItems.Select(SelectionKey).ToHashSet(StringComparer.OrdinalIgnoreCase), ReadScrollOffset?.Invoke() ?? SavedScrollOffset);
 
     public async Task ReturnToAsync(Place place)
     {
@@ -665,7 +668,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(FilterText));
         await NavigateAsync(place.Location, NavMode.Replace, selectNames: place.Selection);
         if (!ReferenceEquals(_location, place.Location)) return;
-        SavedSelection = _all.Where(i => place.Selection.Contains(i.Name)).ToList();
+        SavedSelection = _all.Where(i => place.Selection.Contains(SelectionKey(i))).ToList();
         SavedScrollOffset = place.Scroll;
         ScrollToOffsetRequested?.Invoke(place.Scroll);
     }
@@ -757,9 +760,9 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     {
         var location = _location!;
         _loadCts?.Cancel();
-        if (clearFirst) { _sizesCts?.Cancel(); _sizesPending.Clear(); }
+        if (clearFirst) { _sizesCts?.Cancel(); _sizesPending.Clear(); _pendingSelect = null; }
         var cts = _loadCts = new CancellationTokenSource();
-        var keep = keepNames ?? (keepSelection ? _selectedItems.Select(i => i.Name).ToHashSet(StringComparer.OrdinalIgnoreCase) : null);
+        var keep = keepNames ?? (keepSelection ? _selectedItems.Select(SelectionKey).ToHashSet(StringComparer.OrdinalIgnoreCase) : null);
 
         IsLoading = true;
         Error = null;
@@ -796,17 +799,21 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             }
             if (cts.IsCancellationRequested) return;
 
+            var levels = clearFirst || _expanded.Count == 0 ? null : await RelistAsync(fresh, cts.Token);
+            if (cts.IsCancellationRequested) return;
             SetAll(fresh);
+            if (levels is not null) AttachLevels(levels);
             if (clearFirst) ChooseViewFromContent();
             var select = ResolveSelection(selectPath, keep) ?? TakeShellSelection();
-            await ApplyViewAsync(keepSelection: false, select: select);
+            await ApplyViewAsync(keepSelection: false, select: select, keepScroll: levels is not null);
             if (clearFirst && !location.IsContentSearch && select is not { Count: > 0 }) ScrollToTopRequested?.Invoke();
-            RequestFolderSizes(_all);
+            RequestFolderSizes(AllRows);
             if (IsThisPC) _ = UpdateDrivesAsync(withFacts: true);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (!cts.IsCancellationRequested)
         {
+            ForgetExpanded();
             SetAll([]);
             Items.ReplaceAll([]);
             Error = ex.Message;
@@ -836,7 +843,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             var match = _all.FirstOrDefault(i => i.Entry.Path is { } p && string.Equals(p.TrimEnd('\\'), target, StringComparison.OrdinalIgnoreCase));
             return match is null ? null : [match];
         }
-        if (keepNames is { Count: > 0 }) return _all.Where(i => keepNames.Contains(i.Name)).ToList();
+        if (keepNames is { Count: > 0 }) return AllRows.Where(i => keepNames.Contains(SelectionKey(i))).ToList();
         return null;
     }
 
@@ -853,10 +860,13 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     // past this many items coming or going, one reset is cheaper than single changes
     private const int SingleChangeLimit = 2000;
 
-    public async Task ApplyViewAsync(bool keepSelection, IReadOnlyList<ItemViewModel>? select = null, bool filterOnly = false)
+    public async Task ApplyViewAsync(bool keepSelection, IReadOnlyList<ItemViewModel>? select = null, bool filterOnly = false,
+        bool keepScroll = false)
     {
         var version = ++_viewVersion;
         var snapshot = _all.ToArray();
+        var levels = SnapshotLevels();
+        if (!filterOnly) _sortedKey = null;
         var filter = ListFilter;
         var settings = AppSettings.Current;
         var showHidden = settings.ShowHiddenFiles;
@@ -865,15 +875,18 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         var comparer = new ItemComparer(_sortColumn, _sortAscending, _sortProperty, groupBy is not null);
         var key = new SortedKey(_allVersion, _sortColumn, _sortAscending, _sortProperty, groupBy, showHidden, showProtected);
         var sorted = filterOnly && key == _sortedKey ? _sorted : null;
+        if (select is not null) _pendingSelect = select;
+        else if (keepSelection) select = _pendingSelect; // of a call this one overtakes
         var toSelect = select ?? (keepSelection ? _selectedItems.ToList() : null);
 
         // Sorting or grouping by a shell property needs that property for every item, not just the visible ones.
         var needed = new List<string>();
         if (_sortColumn == SortColumn.Property && _sortProperty is not null) needed.Add(_sortProperty);
         if (groupBy is not null && !ColumnCatalog.BuiltIn.Contains(groupBy)) needed.Add(groupBy);
-        if (needed.Count > 0 && sorted is null)
+        if (needed.Count > 0 && (sorted is null || levels is not null))
         {
-            var missing = snapshot.Where(i => needed.Any(k => !i.HasProperty(k))).ToList();
+            var rows = levels is null ? snapshot : snapshot.Concat(levels.Values.SelectMany(l => l));
+            var missing = rows.Where(i => needed.Any(k => !i.HasProperty(k))).ToList();
             if (missing.Count > 0)
             {
                 await Task.WhenAll(missing.Select(i => i.LoadPropertiesAsync(needed)));
@@ -893,7 +906,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
                 sorted = list.ToArray();
                 Array.Sort(sorted, comparer);
             }
-            if (filter.Length == 0) return sorted;
+            if (filter.Length == 0) return levels is null ? sorted : WithLevels(sorted, levels, comparer, showHidden, showProtected);
             var shown = new List<ItemViewModel>();
             foreach (var i in sorted)
                 if (PassesFilter(i, filter, showHidden, showProtected)) shown.Add(i);
@@ -901,19 +914,27 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         }
 
         // a thread of its own, so a busy thread pool can't hold the list back (I28)
-        var result = snapshot.Length < 3000 ? Compute()
+        var result = snapshot.Length + (levels?.Values.Sum(l => l.Length) ?? 0) < 3000 ? Compute()
             : await Task.Factory.StartNew(Compute, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         if (version != _viewVersion) return;
         _sorted = sorted;
         _sortedKey = key;
 
         Highlight = NameHighlight.Create(filter, _location);
+        var putBack = keepScroll ? HoldScroll?.Invoke() : null;
+        var kept = true;
         // rows that didn't move aren't rebuilt; group headers change only through a reset (I29)
         if (groupBy is not null) Items.ReplaceAll(result);
-        else if (!Items.SequenceEqual(result)) Items.Update(result, SingleChangeLimit);
+        else if (!Items.SequenceEqual(result)) kept = Items.Update(result, SingleChangeLimit);
         OnPropertyChanged(nameof(ShowEmptyMessage));
         UpdateStatus();
+        putBack?.Invoke();
+        _pendingSelect = null;
+        // rows that stayed kept their selection too
+        if (keepScroll && kept && select is null) return;
+        _selectsInPlace = putBack is not null;
         if (toSelect is { Count: > 0 }) SelectionRequested?.Invoke(toSelect);
+        _selectsInPlace = false;
     }
 
     private sealed record SortedKey(int AllVersion, SortColumn Column, bool Ascending, string? Property, string? GroupBy, bool ShowHidden, bool ShowProtected);
@@ -989,6 +1010,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         if (_groupBy == columnId) return;
         _groupBy = columnId;
         OnPropertyChanged(nameof(GroupBy));
+        UpdateTree();
         RememberView();
         _ = ApplyViewAsync(keepSelection: true);
     }
@@ -1014,7 +1036,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private string? DefaultGroup => IsHome || IsThisPC || IsNetwork || _location?.IsDuplicates == true || IsFlat ? ColumnCatalog.Section : null;
     private ViewMode DefaultMode => IsThisPC || IsNetwork ? ViewMode.Tiles : ViewMode.Details;
 
-    private ItemViewModel NewItem(FolderEntry entry) => new(entry) { ImageSize = ViewModes.ImageSize(_viewMode) };
+    private ItemViewModel NewItem(FolderEntry entry, ItemViewModel? parent = null) => new(entry, parent) { ImageSize = ViewModes.ImageSize(_viewMode) };
 
     /// <summary>The user picked a layout: use it and remember it for this folder.</summary>
     public void SetViewMode(ViewMode mode)
@@ -1042,17 +1064,18 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SortKey));
         OnPropertyChanged(nameof(GroupBy));
         ChooseViewFromContent();
+        UpdateTree();
         _ = ApplyViewAsync(keepSelection: true);
     }
 
     public void RefreshImages()
     {
-        foreach (var i in _all) i.RefreshImage();
+        foreach (var i in AllRows) i.RefreshImage();
     }
 
     public void RefreshIcons()
     {
-        foreach (var i in _all) i.RefreshIcon();
+        foreach (var i in AllRows) i.RefreshIcon();
         OnPropertyChanged(nameof(Icon));
     }
 
@@ -1061,8 +1084,9 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         if (_viewMode == mode) return;
         _viewMode = mode;
         var size = ViewModes.ImageSize(mode);
-        foreach (var i in _all) i.ImageSize = size;
+        foreach (var i in AllRows) i.ImageSize = size;
         OnPropertyChanged(nameof(ViewMode));
+        UpdateTree();
     }
 
     private void ApplyRememberedView()
@@ -1141,16 +1165,17 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     }
     public void OnSettingsChanged()
     {
-        foreach (var i in _all) i.RefreshDisplay();
+        foreach (var i in AllRows) i.RefreshDisplay();
         if (IsHome) { ScheduleRefresh(); return; } // pins or the Recent files setting may have changed
-        if (AppSettings.Current.ShowFolderSizes) RequestFolderSizes(_all);
+        if (AppSettings.Current.ShowFolderSizes) RequestFolderSizes(AllRows);
         else
         {
             _sizesCts?.Cancel();
             _sizesPending.Clear();
-            foreach (var i in _all) i.SetFolderSize(null, false);
+            foreach (var i in AllRows) i.SetFolderSize(null, false);
         }
         ChooseViewFromContent(); // the view rules may have changed
+        UpdateTree();
         _ = ApplyViewAsync(keepSelection: true);
     }
 
@@ -1234,15 +1259,14 @@ public sealed class TabViewModel : ObservableObject, IDisposable
             case SHCNE.RENAMEITEM:
             case SHCNE.RENAMEFOLDER:
                 if (SamePath(c.Path1, dir)) { _ = OnCurrentFolderRenamedAsync(c.Path2); return; }
-                Remove(dir, c.Path1);
-                _ = AddOrUpdateAsync(dir, c.Path2);
+                _ = OnRenamedAsync(dir, c.Path1, c.Path2);
                 break;
             case SHCNE.UPDATEITEM:
             case SHCNE.ATTRIBUTES:
                 if (!SamePath(c.Path1, dir)) _ = AddOrUpdateAsync(dir, c.Path1);
                 break;
             case SHCNE.UPDATEDIR:
-                if (c.Path1 is null || SamePath(c.Path1, dir)) ScheduleRefresh();
+                if (c.Path1 is null || SamePath(c.Path1, dir) || _expanded.ContainsKey(TreeKey(c.Path1))) ScheduleRefresh();
                 break;
         }
     }
@@ -1255,17 +1279,19 @@ public sealed class TabViewModel : ObservableObject, IDisposable
 
     private async Task AddOrUpdateAsync(string dir, string? path)
     {
-        if (!IsDirectChild(dir, path)) return;
+        if (!IsDirectChild(dir, path)) { await AddOrUpdateNestedAsync(path); return; }
         var entry = await Task.Run(() => FastFolderEnumerator.Stat(path!));
         if (!SamePath(_location?.FileSystemPath, dir)) return;
         if (entry is null) { Remove(dir, path); return; }
 
         var comparer = new ItemComparer(_sortColumn, _sortAscending, _sortProperty, _groupBy is not null);
         var settings = AppSettings.Current;
+        var tree = _expanded.Count > 0;
         if (_byName.TryGetValue(entry.Name, out var vm))
         {
-            Items.Remove(vm);
+            if (!tree) Items.Remove(vm);
             vm.Update(entry);
+            if (!vm.IsFolder) Forget(entry.Path);
             _allVersion++;
         }
         else
@@ -1278,6 +1304,11 @@ public sealed class TabViewModel : ObservableObject, IDisposable
 
         // Groups are ranked over the whole list, so a grouped view is rebuilt rather than patched.
         if (_groupBy is not null) _ = ApplyViewAsync(keepSelection: true);
+        else if (tree)
+        {
+            await ApplyTreeAsync();
+            if (!_all.Contains(vm)) return;
+        }
         else if (PassesFilter(vm, ListFilter, settings.ShowHiddenFiles, settings.ShowProtectedOsFiles))
             InsertSorted(vm, comparer);
         if (vm.IsFolder) RequestFolderSizes([vm], restart: false);
@@ -1313,12 +1344,17 @@ public sealed class TabViewModel : ObservableObject, IDisposable
 
     private void Remove(string dir, string? path)
     {
-        if (!IsDirectChild(dir, path)) return;
+        if (!IsDirectChild(dir, path)) { RemoveNested(path); return; }
         var name = Path.GetFileName(path!.TrimEnd('\\'));
         if (!_byName.Remove(name, out var vm)) return;
         _all.Remove(vm);
         _allVersion++;
-        Items.Remove(vm);
+        if (_expanded.Count > 0)
+        {
+            Forget(path);
+            _ = ApplyTreeAsync();
+        }
+        else Items.Remove(vm);
         OnPropertyChanged(nameof(ShowEmptyMessage));
         UpdateStatus();
     }
@@ -1402,18 +1438,18 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     private void OnTagsChanged()
     {
         if (_location?.IsTagView == true) { ScheduleRefresh(); return; }
-        foreach (var item in _all) item.ForgetCustomColumns();
+        foreach (var item in AllRows) item.ForgetCustomColumns();
     }
 
     private void OnCutChanged(IReadOnlySet<string> paths)
     {
-        foreach (var i in _all)
+        foreach (var i in AllRows)
             if (i.Entry.Path is { } p && paths.Contains(p.Length > 3 ? p.TrimEnd('\\') : p)) i.RefreshOpacity();
     }
 
     private void OnStarsChanged()
     {
-        foreach (var i in _all) i.RefreshStar();
+        foreach (var i in AllRows) i.RefreshStar();
         if (IsHome) ScheduleRefresh();
     }
 
@@ -1550,14 +1586,14 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     {
         item.SetFolderSize(size, false);
         if (!_sizesPending.Remove(item) || _sizesPending.Count > 0) return;
-        if (_sortColumn == SortColumn.Size || _groupBy == ColumnCatalog.Size) _ = ApplyViewAsync(keepSelection: true);
+        if (_sortColumn == SortColumn.Size || _groupBy == ColumnCatalog.Size) _ = ApplyViewAsync(keepSelection: true, keepScroll: _expanded.Count > 0);
         else UpdateStatus();
     }
 
     private void OnFolderSizesInvalidated(IReadOnlyCollection<string> paths)
     {
         if (_isLoading || _location?.FileSystemPath is null) return;
-        var stale = _all.Where(i => i.IsFolder && i.Entry.Path is { } p && paths.Any(c => IsSameOrInside(c, p))).ToList();
+        var stale = AllRows.Where(i => i.IsFolder && i.Entry.Path is { } p && paths.Any(c => IsSameOrInside(c, p))).ToList();
         if (stale.Count > 0) RequestFolderSizes(stale, restart: false);
         var folder = _location.FileSystemPath;
         if (Kind == LocationKind.Folder && _sizesCts is { IsCancellationRequested: false } cts && paths.Any(c => IsSameOrInside(c, folder)))
@@ -1585,9 +1621,11 @@ public sealed class TabViewModel : ObservableObject, IDisposable
 
     private void UpdateStatus()
     {
+        // what expanded folders add isn't in this folder
+        var listed = _expanded.Count == 0 ? Items.Count : Items.Count(i => i.Parent is null);
         ItemCountText = _isLoading && Items.Count == 0
             ? _location?.IsDuplicates == true ? "Looking for duplicates…" : IsSearch ? "Searching…" : "Loading…"
-            : $"{Items.Count:N0} item{(Items.Count == 1 ? "" : "s")}";
+            : $"{listed:N0} item{(listed == 1 ? "" : "s")}";
         if (_location?.IsDuplicates == true && _all.Count > 0)
         {
             var sets = _all.GroupBy(i => i.Entry.Section).ToList();
@@ -1610,7 +1648,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
                  && (AppSettings.Current.ShowFolderSizes || !Items.Any(i => i.IsFolder)))
             ItemCountText += (ListFilter.Length == 0 ? _folderTotal : null) is { } total ? " · " + ItemViewModel.FormatSizeShort(total)
                 : _sizesPending.Count > 0 || _folderTotalPending ? " · measuring size…"
-                : " · " + ItemViewModel.FormatSizeShort(Items.Sum(i => Math.Max(0, i.SortSize)));
+                : " · " + ItemViewModel.FormatSizeShort(Items.Sum(i => i.Parent is null ? Math.Max(0, i.SortSize) : 0));
         if (_location?.ContentResults is { } inside)
         {
             ItemCountText = $"{Items.Count:N0} file{(Items.Count == 1 ? "" : "s")}" + (inside.Truncated ? $" (the first {ContentSearch.Limit:N0})" : "")
@@ -1635,14 +1673,14 @@ public sealed class TabViewModel : ObservableObject, IDisposable
         {
             var text = $"{sel.Count:N0} item{(sel.Count == 1 ? "" : "s")} selected";
             if (sel.All(i => i.SortSize >= 0))
-                text += "  " + ItemViewModel.FormatSizeShort(sel.Sum(i => i.SortSize));
+                text += "  " + ItemViewModel.FormatSizeShort(ItemViewModel.Outermost(sel).Sum(i => i.SortSize));
             SelectionText = text;
         }
         OnPropertyChanged(nameof(ItemCountText));
         OnPropertyChanged(nameof(SelectionText));
     }
 
-    public ItemViewModel? FindByName(string name) => _byName.GetValueOrDefault(name);
+    public ItemViewModel? FindByPath(string path) => AllRows.FirstOrDefault(i => SamePath(i.Entry.Path, path));
 
     // ---------- Drives on This PC ----------
 
@@ -1685,6 +1723,7 @@ public sealed class TabViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _loadCts?.Cancel();
+        ForgetExpanded();
         _refreshDebounce?.Cancel();
         _sizesCts?.Cancel();
         _requeryCts?.Cancel();
