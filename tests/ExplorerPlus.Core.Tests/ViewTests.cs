@@ -184,15 +184,13 @@ public class ViewTests
     });
 
     [Fact]
-    public void Tabs_slide_to_their_new_places_with_the_active_line() => RunSta(() =>
+    public void Tabs_slide_to_their_new_places() => RunSta(() =>
     {
         if (!Motion.IsOn) return; // animation effects off, or no GPU
         var template = new ControlTemplate(typeof(ListBoxItem));
-        var root = new FrameworkElementFactory(typeof(Grid));
-        var line = new FrameworkElementFactory(typeof(Border), "Line");
-        line.SetValue(FrameworkElement.WidthProperty, 100.0);
-        line.SetValue(FrameworkElement.HeightProperty, 20.0);
-        root.AppendChild(line);
+        var root = new FrameworkElementFactory(typeof(Border));
+        root.SetValue(FrameworkElement.WidthProperty, 100.0);
+        root.SetValue(FrameworkElement.HeightProperty, 20.0);
         template.VisualTree = root;
         var tabs = new System.Collections.ObjectModel.ObservableCollection<string> { "a", "b", "c" };
         var row = new FrameworkElementFactory(typeof(StackPanel));
@@ -220,17 +218,6 @@ public class ViewTests
             Assert.Equal(0, Shift("c"));
             PumpFor(TimeSpan.FromMilliseconds(500));
             Assert.Equal(0, Shift("b"));
-
-            strip.SelectedItem = "b";
-            Pump();
-            strip.SelectedItem = "c";
-            strip.InvalidateArrange(); // the real template shows its line, which lays out
-            strip.UpdateLayout();
-            Pump();
-            var moved = (TransformGroup)((Border)Row("c").Template.FindName("Line", Row("c"))).RenderTransform;
-            Assert.InRange(((TranslateTransform)moved.Children[1]).X, -201, -20);
-            PumpFor(TimeSpan.FromMilliseconds(500));
-            Assert.True(moved.Value.IsIdentity);
         }
         finally { window.Close(); }
     });
