@@ -30,6 +30,9 @@ public sealed class VolumeReader : IDisposable
     /// <summary>Where failures are reported in full (the service's log).</summary>
     public static Action<string>? Log { get; set; }
 
+    /// <summary>Told about each open volume handle, so the service can let go of it when the drive is ejected.</summary>
+    public static Func<SafeFileHandle, string, IDisposable?>? Guard { get; set; }
+
     private readonly CancellationTokenSource _cts = new();
     private readonly string? _snapshot;
     private Task? _task;
@@ -84,6 +87,7 @@ public sealed class VolumeReader : IDisposable
                 using var volume = VolumeNative.CreateFileW(@"\\.\" + Root.TrimEnd('\\'), VolumeNative.GENERIC_READ,
                     VolumeNative.FILE_SHARE_READ | VolumeNative.FILE_SHARE_WRITE, IntPtr.Zero, VolumeNative.OPEN_EXISTING, 0, IntPtr.Zero);
                 if (volume.IsInvalid) throw new Win32Exception();
+                using var guard = Guard?.Invoke(volume, VolumeName);
                 SetQuiet(true); // until the index is current, so starting up never competes with what the user does
                 var journal = QueryJournal(volume);
                 using var root = OpenRoot(out var info);

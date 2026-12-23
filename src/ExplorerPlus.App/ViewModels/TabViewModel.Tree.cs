@@ -194,6 +194,23 @@ public sealed partial class TabViewModel
         _treeWatch.SetFolders(_expanded.Keys);
     }
 
+    // open handles in this folder, let go while its drive is ejected
+    internal void ReleaseWatches()
+    {
+        _treeWatch?.Dispose();
+        _treeWatch = null;
+        _gitVersion++;
+        _gitWatch?.Dispose();
+        _gitWatch = null;
+    }
+
+    internal void RestoreWatches()
+    {
+        if (_location is not { } location) return;
+        WatchTree();
+        if (_gitWatch is null) _ = FindRepositoryAsync(location);
+    }
+
     private void UpdateTree()
     {
         var on = AppSettings.Current.ExpandFolders && Kind == LocationKind.Folder && _location is { IsFileSystemFolder: true }

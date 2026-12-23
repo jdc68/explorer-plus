@@ -100,6 +100,15 @@ internal sealed class BinUsage : IDisposable
         return valid && size >= 0 ? size : -1;
     }
 
+    // the drive is about to be ejected; the next question starts a new count
+    internal static void Release(string root)
+    {
+        BinUsage? known = null;
+        if (FolderOf(root) is { } folder)
+            lock (Bins) Bins.TryGetValue(folder, out known);
+        known?.Dispose();
+    }
+
     internal void Added(string binPath, long size)
     {
         if (Id(Path.GetFileName(binPath)) is not { } id) return;

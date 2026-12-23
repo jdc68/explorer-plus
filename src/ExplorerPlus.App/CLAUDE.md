@@ -2,7 +2,7 @@
 
 ## MainWindow, panes and lists
 
-- `MainWindow` is split into partial files (`.DragDrop.cs`, `.Columns.cs`, `.Tabs.cs`, `.Commands.cs` for the command palette and batch rename, `.Player.cs` for Quick Look (Player+ or our own window) and the Player+ commands, `.Panes.cs` for dual pane and the transfers button, `.Checksum.cs` for SHA-256, `.InUse.cs` for files in use and the permanent-delete prompt, `.Perf.cs` for `PerfProbe`).
+- `MainWindow` is split into partial files (`.DragDrop.cs`, `.Columns.cs`, `.Tabs.cs`, `.Commands.cs` for the command palette and batch rename, `.Player.cs` for Quick Look (Player+ or our own window) and the Player+ commands, `.Panes.cs` for dual pane and the transfers button, `.Checksum.cs` for SHA-256, `.InUse.cs` for files in use and the permanent-delete prompt, `.Eject.cs` for ejecting drives (anything new that keeps a handle on a drive has to be let go there), `.Perf.cs` for `PerfProbe`).
 - Dual pane: a tab can be split, and its right pane is `TabViewModel.Partner`. `MainViewModel.CurrentTab` is the tab-strip tab, `SelectedTab` is the active pane's view (what commands act on), `RightTab` / `IsRightActive` / `OtherPane` describe the split.
 - In `MainWindow`, `FileList` is the active pane's list; each `FilePane` has its own list (`Views/FileListView`, a `ListView` whose UI Automation peer exposes only the realized rows), `GridView` (the `DetailsGridView` resource is `x:Shared="False"`), column cache and layout state, and a tab's own events (selection after a load, rename after New) go to the pane that shows it.
 - The Fluent theme has no GridView styles: a `ListView` with a `GridView` needs `FileListStyle` and `FileRowBaseStyle` from `Themes/FileList.xaml`, or it prints each item's `ToString()`.

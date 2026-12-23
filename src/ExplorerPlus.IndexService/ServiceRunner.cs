@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using ExplorerPlus.Indexing;
 using ExplorerPlus.Interop;
+using Microsoft.Win32.SafeHandles;
 
 namespace ExplorerPlus.IndexService;
 
@@ -10,6 +11,8 @@ internal static class ServiceRunner
     private static readonly ManualResetEventSlim Stop = new();
     private static readonly ServiceNative.ServiceMain MainDelegate = ServiceMain;
     private static readonly ServiceNative.HandlerEx HandlerDelegate = Handler;
+    private static readonly Dictionary<IntPtr, string> Guarded = [];
+    private static Worker? _worker;
     private static IntPtr _statusHandle;
     private static SERVICE_STATUS _status = new() { ServiceType = ServiceNative.SERVICE_WIN32_OWN_PROCESS };
 
@@ -32,7 +35,8 @@ internal static class ServiceRunner
         Worker? worker = null;
         try
         {
-            worker = Worker.Start(Log.SnapshotFolder());
+            VolumeReader.Guard = Guard;
+            _worker = worker = Worker.Start(Log.SnapshotFolder());
             SetState(ServiceNative.SERVICE_RUNNING, ServiceNative.SERVICE_ACCEPT_STOP | ServiceNative.SERVICE_ACCEPT_SHUTDOWN);
             Stop.Wait();
             SetState(ServiceNative.SERVICE_STOP_PENDING, 0);
@@ -59,9 +63,58 @@ internal static class ServiceRunner
                 return 0;
             case ServiceNative.SERVICE_CONTROL_INTERROGATE:
                 return 0;
+            case ServiceNative.SERVICE_CONTROL_DEVICEEVENT:
+                if (eventType == DeviceEvents.DBT_DEVICEQUERYREMOVE) ReleaseVolume(eventData);
+                return 0; // anything else would refuse the eject
             default:
                 return 120; // ERROR_CALL_NOT_IMPLEMENTED
         }
+    }
+
+    private static void ReleaseVolume(IntPtr eventData)
+    {
+        try
+        {
+            if (eventData == IntPtr.Zero || Marshal.ReadInt32(eventData, 4) != DeviceEvents.DBT_DEVTYP_HANDLE) return;
+            var data = Marshal.PtrToStructure<DEV_BROADCAST_HANDLE>(eventData);
+            string? volume;
+            lock (Guarded) Guarded.TryGetValue(data.Notification, out volume);
+            if (volume is null) return;
+            _worker?.Release(volume);
+            Log.Write($"{volume}: let go for an eject");
+        }
+        catch (Exception ex) { Log.Write($"Eject: {ex.Message}"); }
+    }
+
+    private static IDisposable? Guard(SafeFileHandle handle, string volume)
+    {
+        var filter = new DEV_BROADCAST_HANDLE
+        {
+            Size = Marshal.SizeOf<DEV_BROADCAST_HANDLE>(),
+            DeviceType = DeviceEvents.DBT_DEVTYP_HANDLE,
+            Handle = handle.DangerousGetHandle(),
+        };
+        lock (Guarded)
+        {
+            var notification = DeviceEvents.RegisterDeviceNotificationW(_statusHandle, filter, DeviceEvents.DEVICE_NOTIFY_SERVICE_HANDLE);
+            if (notification == IntPtr.Zero)
+            {
+                Log.Write($"{volume}: no eject notice, error {Marshal.GetLastWin32Error()}");
+                return null;
+            }
+            Guarded[notification] = volume;
+            return new Registration(notification);
+        }
+    }
+
+    private sealed class Registration(IntPtr notification) : IDisposable
+    {
+        // not on this thread: the control handler may be waiting for it
+        public void Dispose() => Task.Run(() =>
+        {
+            lock (Guarded) Guarded.Remove(notification);
+            DeviceEvents.UnregisterDeviceNotification(notification);
+        });
     }
 
     private static void SetState(uint state, uint accepted)

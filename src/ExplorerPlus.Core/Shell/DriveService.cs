@@ -15,6 +15,7 @@ public sealed record DriveEntry(
     string? VolumeId)
 {
     public bool HasSpaceInfo => TotalBytes > 0;
+    public bool CanEject { get; init; }
     public double UsedFraction => TotalBytes == 0 ? 0 : 1.0 - (double)FreeBytes / TotalBytes;
 }
 
@@ -105,7 +106,7 @@ public static class DriveService
         return Shell32.SHQueryRecycleBinW(root, ref info) >= 0 ? new BinTotal(info.i64Size, info.i64NumItems) : null;
     }
 
-    private enum StorageBus { Scsi = 1, Atapi = 2, Ata = 3, Usb = 7, Raid = 8, Sas = 0xA, Sata = 0xB, Sd = 0xC, Mmc = 0xD, Virtual = 0xE, FileBackedVirtual = 0xF, Spaces = 0x10, Nvme = 0x11 }
+    private enum StorageBus { Scsi = 1, Atapi = 2, Ata = 3, FireWire = 4, Usb = 7, Raid = 8, Sas = 0xA, Sata = 0xB, Sd = 0xC, Mmc = 0xD, Virtual = 0xE, FileBackedVirtual = 0xF, Spaces = 0x10, Nvme = 0x11 }
 
     // what kind of disk holds the volume: the bus from the device descriptor, SSD or not from the seek penalty
     private static unsafe (string? Media, string? Model) QueryDisk(string root, DriveKind kind)
@@ -123,6 +124,25 @@ public static class DriveService
         var model = string.Join(" ", new[] { AnsiAt(buffer, got, 12), AnsiAt(buffer, got, 16) }.Where(s => s.Length > 0));
 
         return (MediaLabel(bus, SeeksOf(volume), kind), model.Length > 0 ? model : null);
+    }
+
+    // on a bus that is made for unplugging, or a removable drive; never a virtual disk
+    internal static unsafe bool IsExternal(string root, DriveKind kind)
+    {
+        using var volume = VolumeNative.CreateFileW(@"\\.\" + root.TrimEnd('\\'), 0, VolumeNative.FILE_SHARE_READ | VolumeNative.FILE_SHARE_WRITE,
+            IntPtr.Zero, VolumeNative.OPEN_EXISTING, 0, IntPtr.Zero);
+        if (volume.IsInvalid) return false;
+        var query = stackalloc int[3];
+        query[0] = 0; // StorageDeviceProperty
+        var buffer = stackalloc byte[1024];
+        if (!VolumeNative.DeviceIoControl(volume, VolumeNative.IOCTL_STORAGE_QUERY_PROPERTY, query, 12, buffer, 1024, out var got, IntPtr.Zero) || got < 32)
+            return false;
+        return (StorageBus)(*(int*)(buffer + 28)) switch
+        {
+            StorageBus.Usb or StorageBus.FireWire or StorageBus.Sd or StorageBus.Mmc => true,
+            StorageBus.Virtual or StorageBus.FileBackedVirtual or StorageBus.Spaces => false,
+            _ => kind == DriveKind.Removable,
+        };
     }
 
     // true for an SSD, false for a disk with a seek penalty, null when the drive doesn't say
@@ -211,7 +231,7 @@ public static class DriveService
         if (kind != DriveKind.Network && Kernel32.GetVolumeNameForVolumeMountPointW(root, buf, (uint)buf.Length))
             volumeId = new string(buf).TrimEnd('\0');
 
-        return new DriveEntry(root, name, kind, total, free, info.iIcon, volumeId);
+        return new DriveEntry(root, name, kind, total, free, info.iIcon, volumeId) { CanEject = DriveEject.CanEject(root) };
     }
 
     private static bool IsReady(string root)

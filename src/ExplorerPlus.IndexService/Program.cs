@@ -67,6 +67,8 @@ internal sealed class Worker : IDisposable
         return worker;
     }
 
+    public void Release(string volume) => _host.Release(volume);
+
     public void Dispose()
     {
         _pipe.Dispose();

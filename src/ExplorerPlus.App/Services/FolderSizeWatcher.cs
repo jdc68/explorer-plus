@@ -49,33 +49,63 @@ public static class FolderSizeWatcher
             {
                 try
                 {
-                    if (drive.DriveType is not (DriveType.Fixed or DriveType.Removable) || !drive.IsReady) continue;
-                    var w = new FileSystemWatcher(drive.RootDirectory.FullName)
-                    {
-                        IncludeSubdirectories = true,
-                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size,
-                        InternalBufferSize = 64 * 1024,
-                    };
-                    var root = drive.RootDirectory.FullName;
-                    w.Created += (_, e) => { FolderSizeService.Instance.Invalidate(e.FullPath); Touch(e.FullPath); };
-                    w.Changed += (_, e) => { FolderSizeService.Instance.Invalidate(e.FullPath); Touch(e.FullPath); };
-                    w.Deleted += (_, e) => { FolderSizeService.Instance.Invalidate(e.FullPath, includeDescendants: true); Touch(e.FullPath); };
-                    w.Renamed += (_, e) =>
-                    {
-                        FolderSizeService.Instance.Invalidate(e.OldFullPath, includeDescendants: true);
-                        FolderSizeService.Instance.Invalidate(e.FullPath);
-                        Touch(e.OldFullPath);
-                        Touch(e.FullPath);
-                    };
-                    // Buffer overflow: we lost track, so nothing cached on this drive can be trusted.
-                    w.Error += (_, _) => FolderSizeService.Instance.Invalidate(root, includeDescendants: true);
-                    w.EnableRaisingEvents = true;
-                    lock (Watchers) Watchers.Add(w);
+                    if (drive.DriveType is DriveType.Fixed or DriveType.Removable && drive.IsReady) WatchDrive(drive.RootDirectory.FullName);
                 }
-                catch { /* a drive we can't watch just keeps the age limit */ }
+                catch { }
             }
         });
     }
+
+    private static void WatchDrive(string root)
+    {
+        try
+        {
+            var w = new FileSystemWatcher(root)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size,
+                InternalBufferSize = 64 * 1024,
+            };
+            w.Created += (_, e) => { FolderSizeService.Instance.Invalidate(e.FullPath); Touch(e.FullPath); };
+            w.Changed += (_, e) => { FolderSizeService.Instance.Invalidate(e.FullPath); Touch(e.FullPath); };
+            w.Deleted += (_, e) => { FolderSizeService.Instance.Invalidate(e.FullPath, includeDescendants: true); Touch(e.FullPath); };
+            w.Renamed += (_, e) =>
+            {
+                FolderSizeService.Instance.Invalidate(e.OldFullPath, includeDescendants: true);
+                FolderSizeService.Instance.Invalidate(e.FullPath);
+                Touch(e.OldFullPath);
+                Touch(e.FullPath);
+            };
+            // Buffer overflow: we lost track, so nothing cached on this drive can be trusted.
+            w.Error += (_, _) => FolderSizeService.Instance.Invalidate(root, includeDescendants: true);
+            w.EnableRaisingEvents = true;
+            lock (Watchers) Watchers.Add(w);
+        }
+        catch { /* a drive we can't watch just keeps the age limit */ }
+    }
+
+    // its handle keeps a drive from being ejected; returns the drives that were watched
+    public static Task<IReadOnlyList<string>> ReleaseAsync(IReadOnlyList<string> roots) => Task.Run<IReadOnlyList<string>>(() =>
+    {
+        List<FileSystemWatcher> released;
+        lock (Watchers)
+        {
+            released = Watchers.Where(w => roots.Contains(w.Path, StringComparer.OrdinalIgnoreCase)).ToList();
+            foreach (var w in released) Watchers.Remove(w);
+        }
+        foreach (var w in released) w.Dispose();
+        return released.Select(w => w.Path).ToList();
+    });
+
+    public static void WatchAgain(IReadOnlyList<string> roots) => Task.Run(() =>
+    {
+        foreach (var root in roots)
+        {
+            // changes in between went unseen
+            FolderSizeService.Instance.Invalidate(root, includeDescendants: true);
+            WatchDrive(root);
+        }
+    });
 
     public static IDisposable Track(string folder)
     {

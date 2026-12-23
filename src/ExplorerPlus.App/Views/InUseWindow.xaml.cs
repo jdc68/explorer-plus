@@ -23,7 +23,7 @@ public partial class InUseWindow : Window
         UiScale.Attach(this);
         _paths = paths;
         _report = report;
-        Heading.Text = paths.Count == 1 ? $"What is using \u201c{Path.GetFileName(paths[0].TrimEnd('\\'))}\u201d" : $"What is using {paths.Count} items";
+        Heading.Text = paths.Count == 1 ? $"What is using \u201c{NameOf(paths[0])}\u201d" : $"What is using {paths.Count} items";
         TryAgainButton.Visibility = report?.Retry is not null ? Visibility.Visible : Visibility.Collapsed;
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         Closed += (_, _) => _cts?.Cancel();
@@ -33,6 +33,8 @@ public partial class InUseWindow : Window
             else await RefreshAsync();
         };
     }
+
+    private static string NameOf(string path) => DriveService.IsDriveRoot(path) ? path[..2] : Path.GetFileName(path.TrimEnd('\\'));
 
     // from a failed operation, the choice made here; from the item menu, InUseChoice.None
     public static InUseChoice Ask(Window owner, IReadOnlyList<string> paths, InUseReport? report)

@@ -1244,6 +1244,7 @@ public partial class MainWindow : Window
     private const int CmdPasteAsFile = ShellContextMenu.FirstCustomId + 27;
     private const int CmdClaude = ShellContextMenu.FirstCustomId + 28;
     private const int CmdClaudeRemote = ShellContextMenu.FirstCustomId + 29;
+    private const int CmdEject = ShellContextMenu.FirstCustomId + 34;
     private const int CmdCompressBase = ShellContextMenu.FirstCustomId + 20; // + (int)ArchiveFormat
     private const int CmdTagBase = ShellContextMenu.FirstCustomId + 200;
     private const int CmdChoiceLimit = 50;
@@ -1328,11 +1329,13 @@ public partial class MainWindow : Window
             if (!pinned && Tab?.IsHome == true && FrequentFolders.IsShown(folderPath))
                 custom.Add(new CustomMenuItem { Text = "Remove from frequent", Id = CmdRemoveFrequent });
         }
+        var ejects = CanEject(items);
+        if (ejects) custom.Add(new CustomMenuItem { Text = "Eject", Id = CmdEject });
         AddM3Entries(custom, items);
 
         IReadOnlyCollection<string> intercept = browsable.Count == items.Count ? FolderVerbs : FileVerbs;
         if (items.All(i => i.Entry.Path is not null)) intercept = intercept.Concat(DeleteVerb).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var result = menu.Show(_hwnd, x, y, custom, intercept, extended: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), hide: MenuFilter);
+        var result = menu.Show(_hwnd, x, y, custom, intercept, extended: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), hide: MenuFilterFor(ejects));
         if (IsOnFixedDrive(location?.FileSystemPath))
             menu.Keep(string.Join("|", items.Select(i => i.IsFolder ? "<folder>" : i.Entry.Extension.ToLowerInvariant()).Distinct().Order()));
         _ = HandleItemsMenuResult(result, items);
@@ -1353,7 +1356,7 @@ public partial class MainWindow : Window
         catch { return; }
         var menu = ShellContextMenu.ForItems(pidls, _hwnd, FolderOfItems(items));
         if (menu is null) return;
-        menu.Prepare(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), MenuFilter);
+        menu.Prepare(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), MenuFilterFor(CanEject(items)));
         _readyMenu = (items, menu, Environment.TickCount64);
     }
 
@@ -1419,6 +1422,9 @@ public partial class MainWindow : Window
                 break;
             case MenuResultKind.Custom when result.CustomId == CmdWhatIsUsing:
                 ShowWhatIsUsing(items);
+                break;
+            case MenuResultKind.Custom when result.CustomId == CmdEject:
+                EjectDrive(items[0].Entry.Path!);
                 break;
             case MenuResultKind.Custom when result.CustomId == CmdChecksum:
                 ShowChecksum(items);
@@ -1721,8 +1727,10 @@ public partial class MainWindow : Window
         }
         if (folder.FileSystemPath is { } starPath)
             custom.Add(new CustomMenuItem { Text = Stars.IsStarred(starPath) ? "Remove from Starred" : "Add to Starred", Id = CmdStar });
+        var ejects = folder is SidebarDrive { Drive.CanEject: true };
+        if (ejects) custom.Add(new CustomMenuItem { Text = "Eject", Id = CmdEject });
         User32.GetCursorPos(out var pt);
-        var result = menu.Show(_hwnd, pt.X, pt.Y, custom, FolderVerbs, extended: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), hide: MenuFilter);
+        var result = menu.Show(_hwnd, pt.X, pt.Y, custom, FolderVerbs, extended: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), hide: MenuFilterFor(ejects));
         switch (result.Kind)
         {
             case MenuResultKind.Custom when result.CustomId == CmdOpenNewTab:
@@ -1742,6 +1750,9 @@ public partial class MainWindow : Window
                 break;
             case MenuResultKind.Custom when result.CustomId == CmdStar:
                 Stars.Toggle([folder.FileSystemPath!]);
+                break;
+            case MenuResultKind.Custom when result.CustomId == CmdEject:
+                EjectDrive(folder.FileSystemPath!);
                 break;
             case MenuResultKind.Verb when result.Verb is "opennewwindow":
                 App.OpenWindow(folder.Target);

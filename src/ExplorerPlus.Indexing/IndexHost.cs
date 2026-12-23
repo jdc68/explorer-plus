@@ -25,6 +25,8 @@ public sealed class IndexHost(string? snapshotFolder = null) : IDisposable
     /// <summary>Where slow searches are reported (the service's log).</summary>
     public static Action<string>? Log { get; set; }
     private readonly Dictionary<string, VolumeReader> _readers = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan ReleaseTime = TimeSpan.FromSeconds(30);
+    private readonly Dictionary<string, long> _released = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _gate = new();
     private Timer? _timer;
     private long _lastQuery;
@@ -58,7 +60,19 @@ public sealed class IndexHost(string? snapshotFolder = null) : IDisposable
         VolumeReader.FreeMemory();
     }
 
-    private void RefreshVolumes()
+    // for an eject: closes its handles and leaves the volume alone for a while; one still there after that is read again
+    public void Release(string volume)
+    {
+        VolumeReader? reader;
+        lock (_gate)
+        {
+            _released[volume] = Environment.TickCount64 + (long)ReleaseTime.TotalMilliseconds;
+            _readers.Remove(volume, out reader);
+        }
+        reader?.Dispose();
+    }
+
+    internal void RefreshVolumes()
     {
         var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // volume name -> root
         var drives = VolumeNative.GetLogicalDrives();
@@ -81,6 +95,8 @@ public sealed class IndexHost(string? snapshotFolder = null) : IDisposable
             foreach (var (volume, root) in found)
             {
                 if (_readers.ContainsKey(volume)) continue;
+                if (_released.TryGetValue(volume, out var until) && until > Environment.TickCount64) continue;
+                _released.Remove(volume);
                 var reader = new VolumeReader(root, volume, snapshotFolder);
                 _readers[volume] = reader;
                 reader.Start();

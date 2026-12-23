@@ -486,6 +486,8 @@ public partial class MainWindow
         }
         Add("Map network drive…", ViewModel.MapNetworkDrive, null, "");
         Add("Disconnect network drive…", ViewModel.DisconnectNetworkDrive, null, "");
+        foreach (var drive in ViewModel.Sidebar.Ejectable)
+            list.Add(new PaletteEntry($"Eject {drive.DisplayName}", () => EjectDrive(drive.Root), null, null, Glyphs.Drive));
         Add("Empty Recycle Bin", ViewModel.EmptyRecycleBin, null, "");
         Add("Settings", ShowSettings, "Ctrl+,", "");
         Add("Exit Explorer+", App.ExitAll, null, "");

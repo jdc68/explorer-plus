@@ -322,6 +322,10 @@ public sealed class SidebarViewModel : ObservableObject, IDisposable
         }
     }
 
+    public IEnumerable<DriveEntry> Ejectable => _drives.Children.OfType<SidebarDrive>().Select(d => d.Drive).Where(d => d.CanEject);
+
+    public bool CanEject(string path) => Ejectable.Any(d => d.Root.Equals(path, StringComparison.OrdinalIgnoreCase));
+
     public void Pin(string path) => QuickAccess.Pin(path);
 
     public void Unpin(string path) => QuickAccess.Unpin(path);
