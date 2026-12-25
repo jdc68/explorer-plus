@@ -32,7 +32,9 @@ public static class ThumbnailService
         }
     }
 
-    public static string KeyOf(string? path, Pidl? pidl) => path ?? pidl?.ToBase64() ?? "";
+    // a file replaced by another one has a new key, also when only a refresh of the folder tells (I78)
+    public static string KeyOf(FolderEntry entry) =>
+        entry.Path is { } path ? $"{path}|{entry.Modified?.Ticks}|{entry.Size}" : entry.Pidl?.ToBase64() ?? "";
 
     public static ImageSource? TryGet(string key, int size)
     {
@@ -47,9 +49,8 @@ public static class ThumbnailService
 
     /// <summary>Queues a thumbnail; <paramref name="done"/> runs on the UI thread. <paramref name="dropped"/> runs if the
     /// request was pushed out of the queue by newer ones (the item is probably no longer visible).</summary>
-    public static void Request(string? path, Pidl? pidl, int size, Action<ImageSource?> done, Action dropped)
+    public static void Request(string key, string? path, Pidl? pidl, int size, Action<ImageSource?> done, Action dropped)
     {
-        var key = KeyOf(path, pidl);
         if (TryGet(key, size) is { } cached) { done(cached); return; }
         Job? evicted = null;
         lock (Queue)
@@ -66,11 +67,11 @@ public static class ThumbnailService
     }
 
     /// <summary>The file changed: drop its cached thumbnails.</summary>
-    public static void Invalidate(string key)
+    public static void Invalidate(string path)
     {
         lock (Cache)
         {
-            foreach (var k in Cache.Keys.Where(k => k.Item1 == key).ToList())
+            foreach (var k in Cache.Keys.Where(k => k.Item1.StartsWith(path + "|", StringComparison.OrdinalIgnoreCase)).ToList())
             {
                 var node = Cache[k];
                 _cacheBytes -= node.Value.Bytes;

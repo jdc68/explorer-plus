@@ -861,3 +861,9 @@ I13 built (16 Nov 2026):
   - `PreviewLoader.ReadText` (the hover preview) uses the same encoding detection (`TextProbe`).
   - Measured, a 1 GB log of 11.3 million lines on C:, just written and so in the file cache (3 runs, Release): the first rows after 1 to 2 ms (50 ms the first time, with the JIT), the whole index in 0.3 to 0.4 s, a search through all of it in 0.8 to 1.0 s, 4 MB of managed memory. Not measured on a cold cache or on E:.
   - Checked: `TextFileTests` and `TextViewTests`, the whole suite in four parts side by side (597 of 599; two `TreeViewTests` failed under that load and passed on their own), and a dev build with real keys: the pane in the light theme with C#, Markdown and JSON, Quick Look in the dark one with the 1 GB log, a search in it and Ctrl+End.
+- **I78. Replaced pictures keep their old thumbnail** (26 Dec 2026, 0.1.99)
+  - The report: files copied from one window to another with Replace "aren't replaced". On disk they were, in every case tried; the list went on showing the old thumbnails, also after F5.
+  - Cause: `ThumbnailService` cached by path only, and an entry was dropped only by a change event for that one file. The shell reports a bigger batch (20 files here) as one `UPDATEDIR`, the refresh makes new rows, and those took the old pictures from the cache.
+  - Fix: the key is the path, modified date and size (`KeyOf`). A thumbnail read before a change can't land on the row after it either.
+  - Checked on disk by hash, through `FileOperations` with the real "Replace or Skip Files" dialog answered by UI Automation: 50 cases, copy and move, one file, several, some with a clash and some without, a folder of the same name, an older source; C to C, E to E, C to E, E to C and C to D. All replaced.
+  - `ReplaceTests` replaces 20 pictures through the shell and fails without the fix.

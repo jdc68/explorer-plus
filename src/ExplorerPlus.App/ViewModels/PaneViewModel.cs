@@ -183,7 +183,7 @@ public sealed class PaneViewModel : ObservableObject
             var path = item.Entry.Path;
             var pidl = item.Entry.Pidl ?? (path is null ? await item.Entry.GetPidlAsync() : null);
             if (!FolderIcon.Replaces(item.IconIndex))
-                ThumbnailService.Request(path, pidl, 256, img => { if (version == _version && img is not null) Image = img; }, () => { });
+                ThumbnailService.Request(ThumbnailService.KeyOf(item.Entry), path, pidl, 256, img => { if (version == _version && img is not null) Image = img; }, () => { });
 
             var details = await StaWorkerPool.Properties.Run(() => PropertyReader.PreviewDetails(path, pidl));
             if (version != _version) return;
@@ -256,7 +256,7 @@ public sealed class PaneViewModel : ObservableObject
             Kind = PreviewKind.Image;
             var pidl = item.Entry.Pidl ?? (path is null ? await item.Entry.GetPidlAsync() : null);
             if (version != _version || FolderIcon.Replaces(item.IconIndex)) return;
-            ThumbnailService.Request(path, path is null ? pidl : null, 512, img =>
+            ThumbnailService.Request(ThumbnailService.KeyOf(item.Entry), path, path is null ? pidl : null, 512, img =>
             {
                 if (version == _version && img is not null) PreviewImage = img;
             }, () => { });
@@ -309,7 +309,7 @@ public sealed class PaneViewModel : ObservableObject
         // No handler: a big thumbnail is still better than nothing (videos, fonts, 3D models…).
         HandlerTarget = null;
         ShowMessageText("No preview available.");
-        ThumbnailService.Request(path, item.Entry.Pidl, 512, img =>
+        ThumbnailService.Request(ThumbnailService.KeyOf(item.Entry), path, item.Entry.Pidl, 512, img =>
         {
             if (version != _version || img is null) return;
             PreviewImage = img;

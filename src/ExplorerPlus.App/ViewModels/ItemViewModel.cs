@@ -387,7 +387,7 @@ public sealed class ItemViewModel : ObservableObject
                 return IconCache.Get(_iconIndex, pixels);
             }
             if (_thumb is not null && _thumbFor == pixels) return _thumb;
-            var key = ThumbnailService.KeyOf(_entry.Path, _entry.Pidl);
+            var key = ThumbnailService.KeyOf(_entry);
             if (ThumbnailService.TryGet(key, pixels) is { } cached)
             {
                 _thumb = cached;
@@ -397,9 +397,9 @@ public sealed class ItemViewModel : ObservableObject
             if (!_thumbRequested)
             {
                 _thumbRequested = true;
-                ThumbnailService.Request(_entry.Path, _entry.Path is null ? _entry.Pidl : null, pixels, image =>
+                ThumbnailService.Request(key, _entry.Path, _entry.Path is null ? _entry.Pidl : null, pixels, image =>
                 {
-                    if (image is null || size != _imageSize || DrawnFolder) return;
+                    if (image is null || size != _imageSize || DrawnFolder || key != ThumbnailService.KeyOf(_entry)) return;
                     _thumb = image;
                     _thumbFor = pixels;
                     ThumbnailArriving = true;

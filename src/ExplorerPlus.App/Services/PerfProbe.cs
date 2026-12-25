@@ -288,7 +288,7 @@ public static class PerfProbe
                 while (done == 0 && watch.ElapsedMilliseconds < 5000)
                 {
                     await Task.Delay(10);
-                    if (tab.Items.Count > 20 && tab.Items.Take(20).All(t => ThumbnailService.TryGet(t.Entry.Path!, UiScale.Pixels(t.ImageSize)) is not null)) done = watch.Elapsed.TotalMilliseconds;
+                    if (tab.Items.Count > 20 && tab.Items.Take(20).All(t => ThumbnailService.TryGet(ThumbnailService.KeyOf(t.Entry), UiScale.Pixels(t.ImageSize)) is not null)) done = watch.Elapsed.TotalMilliseconds;
                 }
                 await Task.Delay(400);
                 System.Windows.Media.CompositionTarget.Rendering -= tick;
