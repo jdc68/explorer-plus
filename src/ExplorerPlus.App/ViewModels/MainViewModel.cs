@@ -829,11 +829,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 var owner = User32.IsWindow(Hwnd) ? Hwnd : IntPtr.Zero;
                 var (log, progress) = TrackedLog();
                 using (progress)
-                using (var watch = move ? null : new CopyWatch(job, what, destinationName, AppSettings.Current.VerifyCopies, w => CopyShown?.Invoke(w)))
+                using (var watch = new CopyWatch(job, what, destinationName, AppSettings.Current.VerifyCopies, w => CopyShown?.Invoke(w), move))
                 using (job.QuitToken.Register(() =>
                 {
                     log.Stop();
-                    watch?.Cancel();
+                    watch.Cancel();
                 }))
                 {
                     var verifying = false;
@@ -841,9 +841,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     log.Progress += p => dispatcher.BeginInvoke(() =>
                         job.Report(verifying ? 0.5 + p / 2 : watch is { Verify: true } ? p / 2 : p, log.HasFailures));
                     result = move
-                        ? await FileOperations.MoveAsync(sources, destination, owner, log)
+                        ? await FileOperations.MoveAsync(sources, destination, owner, log, watch.Progress, watch.Token)
                         : await FileOperations.CopyAsync(sources, destination, owner, renameOnCollision: sameFolder, log: log,
-                            progress: watch?.Progress, cancel: watch?.Token ?? default);
+                            progress: watch.Progress, cancel: watch.Token);
                     // A cancelled transfer may still have done part of the work; that part is undoable too.
                     UndoService.PushFrom(log, move ? FileOpKind.Move : FileOpKind.Copy, move ? "Move" : "Copy");
                     if (watch is { Verify: true } && !job.QuitToken.IsCancellationRequested)
@@ -855,6 +855,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 if (result != FileOpResult.Succeeded)
                 {
                     var failed = log.Failures;
+                    if (failed.Count(f => f.HResult == FileOpLog.ChangedWhileMoving) is > 0 and var changed)
+                        ShowNotice(changed == 1 ? "1 file changed while it was being moved, so it stayed where it was."
+                            : $"{changed:N0} files changed while they were being moved, so they stayed where they were.");
                     // only the top-level items that something failed in, so a retry doesn't copy everything again
                     var again = files.Where(f => failed.Any(x =>
                         x.Source is { } s && FileLocks.IsSameOrUnder(s, f) ||

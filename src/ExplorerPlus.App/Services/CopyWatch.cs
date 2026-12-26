@@ -25,15 +25,18 @@ public sealed class CopyWatch : ObservableObject, IDisposable
     private string _title;
     private bool _verify;
     private readonly string _verifyTitle;
+    private readonly bool _move;
+    private CopyStage _stage;
 
     // UI thread only; show is called once the copy has run for a while
-    public CopyWatch(TransferJob job, string what, string destination, bool verify, Action<CopyWatch> show)
+    public CopyWatch(TransferJob job, string what, string destination, bool verify, Action<CopyWatch> show, bool move = false)
     {
+        _move = move;
         _job = job;
         _show = show;
-        _title = $"Copying {what} to {destination}";
+        _title = $"{(move ? "Moving" : "Copying")} {what} to {destination}";
         _verifyTitle = $"Verifying {what} in {destination}";
-        _verify = verify;
+        _verify = verify && !move;
         Progress = new Progress<CopyProgress>(OnReport);
         VerifyProgress = new Progress<CopyProgress>(OnVerifyReport);
         _timer = new DispatcherTimer { Interval = ShowAfter };
@@ -52,7 +55,7 @@ public sealed class CopyWatch : ObservableObject, IDisposable
         private set => Set(ref _title, value);
     }
 
-    public string Caption => _verifying ? "Verifying" : "Copying";
+    public string Caption => _verifying ? "Verifying" : _move ? "Moving" : "Copying";
 
     // the check box in the progress window, for this copy only
     public bool Verify
@@ -61,7 +64,7 @@ public sealed class CopyWatch : ObservableObject, IDisposable
         set => Set(ref _verify, value);
     }
 
-    public bool CanChooseVerify => !_verifying;
+    public bool CanChooseVerify => !_verifying && !_move;
 
     public IProgress<CopyProgress> Progress { get; }
 
@@ -135,8 +138,13 @@ public sealed class CopyWatch : ObservableObject, IDisposable
             if (!p.All || !Verify) End();
             return;
         }
+        if (_stage != p.Stage)
+        {
+            _stage = p.Stage;
+            _samples.Clear();
+        }
         Fraction = p.Fraction;
-        if (!_cancelling) Detail = DetailOf(p, Speed(p.Bytes));
+        if (!_cancelling) Detail = (p.Stage == CopyStage.Checking ? "Checking the copy: " : "") + DetailOf(p, Speed(p.Bytes));
     }
 
     // bytes a second over the last two seconds

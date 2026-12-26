@@ -79,7 +79,7 @@ public static class CopyVerify
         }
 
         Report(true);
-        using var buffers = new Buffers();
+        using var buffers = new Buffers(Chunk);
         foreach (var pair in pairs)
         {
             cancel.ThrowIfCancellationRequested();
@@ -174,6 +174,21 @@ public static class CopyVerify
         }
     }
 
+    internal static bool IsSame(SafeFileHandle source, SafeFileHandle copy, Buffers buffers, Action<int> read, CancellationToken cancel)
+    {
+        var length = RandomAccess.GetLength(source);
+        if (RandomAccess.GetLength(copy) != length) return false;
+        for (long offset = 0; offset < length; offset += buffers.Chunk)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var wanted = (int)Math.Min(buffers.Chunk, length - offset);
+            if (Fill(source, buffers.Source, offset, wanted) != wanted || Fill(copy, buffers.Copy, offset, wanted) != wanted ||
+                !buffers.Source[..wanted].SequenceEqual(buffers.Copy[..wanted])) return false;
+            read(wanted);
+        }
+        return true;
+    }
+
     // an unbuffered read needs an aligned offset, so a short read mid-file ends it
     private static int Fill(SafeFileHandle handle, Span<byte> buffer, long offset, int wanted)
     {
@@ -191,7 +206,7 @@ public static class CopyVerify
     private static SafeFileHandle Open(string path, FileOptions options) =>
         File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, options);
 
-    private static SafeFileHandle OpenCopy(string path)
+    internal static SafeFileHandle OpenCopy(string path)
     {
         try { return Open(path, NoBuffering); }
         // some network file systems refuse unbuffered reads
@@ -215,13 +230,15 @@ public static class CopyVerify
 
     private static string Plain(string text) => text.Replace(@"\\?\UNC\", @"\\").Replace(@"\\?\", "");
 
-    private sealed unsafe class Buffers : IDisposable
+    internal sealed unsafe class Buffers(int chunk) : IDisposable
     {
-        private readonly byte* _memory = (byte*)NativeMemory.AlignedAlloc(2 * Chunk, Alignment);
+        private readonly byte* _memory = (byte*)NativeMemory.AlignedAlloc(2 * (nuint)chunk, Alignment);
 
-        public Span<byte> Source => new(_memory, Chunk);
+        public int Chunk => chunk;
 
-        public Span<byte> Copy => new(_memory + Chunk, Chunk);
+        public Span<byte> Source => new(_memory, chunk);
+
+        public Span<byte> Copy => new(_memory + chunk, chunk);
 
         public void Dispose() => NativeMemory.AlignedFree(_memory);
     }

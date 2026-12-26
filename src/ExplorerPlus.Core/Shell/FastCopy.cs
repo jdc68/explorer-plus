@@ -8,12 +8,24 @@ namespace ExplorerPlus.Core.Shell;
 // Finished is the last report of the fast path, which may hand the rest to the shell after it; All means nothing is left for the shell
 public sealed record CopyProgress(long Bytes, long TotalBytes, int Files, int TotalFiles, bool Finished = false, bool All = false)
 {
-    public double Fraction => TotalBytes > 0 ? Math.Min(1, (double)Bytes / TotalBytes) : TotalFiles > 0 ? (double)Files / TotalFiles : 1;
+    public CopyStage Stage { get; init; }
+
+    // a move is half copying and half checking
+    public double Fraction => Stage switch
+    {
+        CopyStage.Moving => Done / 2,
+        CopyStage.Checking => 0.5 + Done / 2,
+        _ => Done,
+    };
+
+    private double Done => TotalBytes > 0 ? Math.Min(1, (double)Bytes / TotalBytes) : TotalFiles > 0 ? (double)Files / TotalFiles : 1;
 }
+
+public enum CopyStage { Copying, Moving, Checking }
 
 internal sealed record FastCopyResult(IReadOnlyList<int> Copied, IReadOnlyList<int> ForShell, bool Cancelled);
 
-internal static class FastCopy
+internal static partial class FastCopy
 {
     private static readonly int Threads = Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
     private const int EachNoticeLimit = 10;
@@ -129,7 +141,7 @@ internal static class FastCopy
             return item;
         }
 
-        item.Folders.Add(new Folder(target, attributes));
+        item.Folders.Add(new Folder(source, target, attributes));
         var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false };
         var entries = new FileSystemEnumerable<Entry>(source, (ref FileSystemEntry e) => new Entry(e.ToFullPath(), e.Attributes, e.Length), options)
         {
@@ -140,7 +152,7 @@ internal static class FastCopy
             if ((entry.Attributes & (FileAttributes.ReparsePoint | FastRecycle.Cloud)) != 0) return null;
             var to = Path.Join(target, Path.GetRelativePath(source, entry.Path));
             if (entry.Attributes.HasFlag(FileAttributes.Directory))
-                item.Folders.Add(new Folder(to, entry.Attributes));
+                item.Folders.Add(new Folder(entry.Path, to, entry.Attributes));
             else
                 item.Files.Add(new Job(item, entry.Path, to, entry.Length));
         }
@@ -181,15 +193,16 @@ internal static class FastCopy
         private readonly IProgress<CopyProgress>? _progress;
         private readonly FileOpLog? _log;
         private readonly long _totalBytes;
-        private readonly bool _all;
+        private readonly bool _all, _move;
         private readonly int* _stop = (int*)NativeMemory.AllocZeroed(sizeof(int));
         private long _bytes;
         private int _files;
         private int _next;
         private volatile bool _cancelled, _failed;
 
-        public Copier(List<Item> plan, string destination, IProgress<CopyProgress>? progress, FileOpLog? log, bool all)
+        public Copier(List<Item> plan, string destination, IProgress<CopyProgress>? progress, FileOpLog? log, bool all, bool move = false)
         {
+            _move = move;
             _all = all;
             _plan = plan;
             _jobs = plan.SelectMany(i => i.Files).ToList();
@@ -235,7 +248,8 @@ internal static class FastCopy
 
         private void Report(bool finished = false)
         {
-            var now = new CopyProgress(Interlocked.Read(ref _bytes), _totalBytes, Volatile.Read(ref _files), _jobs.Count, finished, finished && _all && !Halted);
+            var now = new CopyProgress(Interlocked.Read(ref _bytes), _totalBytes, Volatile.Read(ref _files), _jobs.Count, finished && !_move, finished && !_move && _all && !Halted)
+                { Stage = _move ? CopyStage.Moving : CopyStage.Copying };
             _progress?.Report(now);
             _log?.ReportProgress(now.Fraction);
         }
@@ -285,6 +299,11 @@ internal static class FastCopy
                     var hr = Kernel32.CopyFile2(Long(job.Source), Long(job.Target), &parameters);
                     if (hr >= 0)
                     {
+                        if (_move)
+                        {
+                            KeepCreated(job.Source, job.Target, false);
+                            job.Written = WrittenOf(job.Target);
+                        }
                         if (job.Size > state.Seen) Interlocked.Add(ref _bytes, job.Size - state.Seen);
                         Interlocked.Increment(ref _files);
                         if (Interlocked.Decrement(ref job.Item.Pending) == 0) Finish(job.Item);
@@ -317,6 +336,7 @@ internal static class FastCopy
             for (var i = item.Folders.Count - 1; i >= 0; i--)
             {
                 var folder = item.Folders[i];
+                if (_move) KeepCreated(folder.Source, folder.Target, true);
                 if ((folder.Attributes & FolderAttributes) == 0) continue;
                 try { File.SetAttributes(folder.Target, FileAttributes.Directory | (folder.Attributes & FolderAttributes)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -346,9 +366,14 @@ internal static class FastCopy
         public volatile bool Made, Done, Failed;
     }
 
-    private sealed record Job(Item Item, string Source, string Target, long Size);
+    private sealed record Job(Item Item, string Source, string Target, long Size)
+    {
+        // date and size of the copy as we made it, for a move
+        public (DateTime, long)? Written;
+        public bool Moved, Changed;
+    }
 
-    private sealed record Folder(string Target, FileAttributes Attributes);
+    private sealed record Folder(string Source, string Target, FileAttributes Attributes);
 
     private readonly record struct Entry(string Path, FileAttributes Attributes, long Length);
 }

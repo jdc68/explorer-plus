@@ -34,22 +34,33 @@ public static class FileOperations
         });
     }
 
-    public static async Task<FileOpResult> MoveAsync(IReadOnlyList<Pidl> items, Pidl destination, IntPtr owner, FileOpLog? log = null)
+    public static async Task<FileOpResult> MoveAsync(IReadOnlyList<Pidl> items, Pidl destination, IntPtr owner, FileOpLog? log = null,
+        IProgress<CopyProgress>? progress = null, CancellationToken cancel = default)
     {
         var rest = items;
+        var changed = false;
         var (sources, folder) = await StaWorkerPool.General.Run(() => (PathsOf(items), PathOf(destination)));
         if (sources is not null && folder is not null)
         {
             var moved = await Task.Run(() => FastMove.Run(sources, folder, log));
             if (moved.Count == items.Count) return FileOpResult.Succeeded;
             rest = items.Where((_, i) => !moved.Contains(i)).ToList();
+            if (moved.Count == 0)
+            {
+                var drive = await Task.Run(() => FastCopy.Move(sources, folder, log, progress, cancel));
+                if (drive.Cancelled) return FileOpResult.Cancelled;
+                changed = drive.Changed > 0;
+                if (drive.ForShell.Count == 0) return changed ? FileOpResult.Failed : FileOpResult.Succeeded;
+                rest = drive.ForShell.Select(i => items[i]).ToList();
+            }
         }
-        return await Run(owner, log, BaseFlags, (op, keep) =>
+        var result = await Run(owner, log, BaseFlags, (op, keep) =>
         {
             var dest = keep.Add(ShellNative.CreateItem(destination));
             var array = keep.Add(ShellItemArray.Create(rest));
             Check(op.MoveItems(array.Ptr, dest));
         });
+        return changed && result == FileOpResult.Succeeded ? FileOpResult.Failed : result;
     }
 
     private static string? PathOf(Pidl pidl)

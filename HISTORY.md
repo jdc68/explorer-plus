@@ -874,3 +874,18 @@ I13 built (16 Nov 2026):
   - Entries of merged folders and replaced files stay in the log (`FileOpEntry.Existed`), because "Verify copies" and the sync's count need them. Undo and redo use `FileOpLog.Created` instead of `TopLevel`.
   - Undo of a move that merged makes the source folders again, which the move had removed.
   - Checked: `UndoMergeTests` (8: merge, replace, both at depth, only replaced, two sources of one name, out of a zip, a move that merged with its redo, a move that replaced); six of the first seven failed before the fix and the seventh hung on that dialog. The whole suite in parts side by side: 607 of 608, one `TreeViewTests` failed under that load and passed on its own.
+- **I80. Fast move between drives** (27 Dec 2026, 0.1.100)
+  - Measured first, the whole move with the comparison and the delete, from C: (NVMe SSD) to D: (SATA SSD) and back; Windows and ours in turn, median of 3, Release, sources in the file cache:
+    - 800 files of 0.5 to 15 KB: C: to D: 6.95 s through Windows, **0.70 s** ours; D: to C: 5.10 and **0.73 s**.
+    - 60 files of 1 MB: 0.61 and 0.41 s; 0.48 and 0.10 s.
+    - 20 files of 4 MB: 0.29 and 0.41 s; 0.24 and 0.07 s.
+    - 2 files of 200 MB: 0.24 and 1.91 s; 0.24 and 0.31 s.
+    - 10,000 small files, ours only, one run right after other heavy writes: 15.8 s and 10.5 s. Windows wasn't run on 10,000.
+  - So it is built for small files only: a batch whose files average over 1 MB goes to Windows. Reading a copy back waits until it is really on the disk, while Windows returns with it still in the file cache.
+  - Built: `FastCopy.Move` (`FastCopy.Move.cs`), called by `MoveAsync` when `FastMove` took nothing. It copies like `FastCopy`; nothing is deleted before every file of the item is copied. Then 8 threads settle one file each: the original is opened so that nobody else can write or replace it, both files are compared (the copy read from the disk), and the original is deleted through that same handle. A source folder goes only when it is empty.
+  - After a cancel or a problem each file is in one place: moved, or at the source with its copy removed. A copy whose date or size changed since we wrote it is left alone. A cancel while copying leaves everything at the source.
+  - A file in use, or one that may not be deleted, stays, and Windows then takes what is left of the item, with its own dialogs. A file that changed during the move stays too, doesn't go to Windows, and a notice says so.
+  - Finding: a move through Windows keeps the created dates of files and folders, unlike a copy; ours does as well.
+  - Not taken: drives other than SSDs with NTFS or ReFS, links, cloud files, taken names (all as in a copy), and folders with a read-only or system folder inside, because moving Documents or Downloads also changes where Windows looks for them.
+  - Undo: a whole item is one entry; of a partly moved one, each moved file. The progress window works for moves too (`CopyStage`): the first half is copying, the second checking.
+  - Checked: `DriveMoveTests` (11, on two real drives: content, dates, attributes, undo; cancel while copying and halfway through the check; a file in use, then freed and finished by Windows; a file nobody may read; a file changed during the move, also with the same size and date; an edited copy and a new source file never deleted; what goes to Windows) and the whole suite in six parts side by side, 619 of 619.

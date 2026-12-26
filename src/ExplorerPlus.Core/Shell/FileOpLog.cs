@@ -19,6 +19,9 @@ public sealed record FileOpFailure(FileOpKind Kind, string? Source, string? Dest
 [ComVisible(true)]
 public sealed class FileOpLog : IFileOperationProgressSink
 {
+    // ERROR_FILE_INVALID: a move between drives left the original where it was
+    public const int ChangedWhileMoving = unchecked((int)0x800703EE);
+
     private readonly List<FileOpEntry> _entries = [];
     private readonly List<FileOpFailure> _failures = [];
     private readonly Dictionary<string, bool> _targets = new(StringComparer.OrdinalIgnoreCase);
