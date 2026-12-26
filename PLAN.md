@@ -2,17 +2,17 @@
 
 A fast, keyboard-friendly file manager for Windows 11, built for work and everyday use.
 
-## Status (26 Dec 2026)
+## Status (27 Dec 2026)
 
 - **Now:** nothing. I47, the text viewer, is built (0.1.97). I63, safe eject, is built (0.1.96), but no drive has been ejected with it yet: see "Open checks".
-- **Next:** nothing is queued; the user picks the next step.
+- **Next:** I79 (undo after a copy that replaced or merged), then I80 (fast move between drives), then I81 (faster thumbnails of big photos). Specs in section 6.
 - **Backlog, only when the user asks:** M7, remote locations and plugins (section 6).
 - **Dropped by the user (23 Dec 2026):** I41, pinned tabs, and I48, a vertical tab strip.
 - **Done:** M1 to M6, I1 to I13, I15 (closed for now), I16 (0.1.35), I17 (0.1.36), I22, I23 (0.1.33), I24, I25 (0.1.37, [#29](https://github.com/jdc68/explorer-plus/issues/29)), I19 (0.1.38), I20 (0.1.39, fixed in 0.1.40), I21 (0.1.41), I18 (0.1.44), I26, I27 (0.1.49, [#30](https://github.com/jdc68/explorer-plus/issues/30)), I28 (0.1.51), I29 (0.1.52), I30, I31 (0.1.53), I32 (0.1.54), I33 (0.1.55), I34 (a finding, no change), I35 (0.1.56), I36 (0.1.57), I37 (0.1.58), I38 (0.1.59, [#31](https://github.com/jdc68/explorer-plus/issues/31)), I39 (0.1.61), I40 (0.1.61), I42 (0.1.61), I43 (0.1.61), I44 (0.1.61), I45 (0.1.61), I46 (0.1.61), I49 (0.1.61), I50 (0.1.62), I51 (0.1.63), I52 (0.1.64), I53 (0.1.65 and 0.1.66), I54 (0.1.67), I55 (0.1.68), I56 (0.1.69), I57 (0.1.70), I64 open the folder in Claude Code (0.1.77 and 0.1.78), I65 folders in the accent colour (0.1.73), I73 the address bar and rename boxes: right-click, names for shell places, a new tab ends the edit (0.1.74 and 0.1.75), I74 the index service starts from a saved index (0.1.79), I58 holding a drag over a place opens it, and lists scroll at their edges during a drag (0.1.83), I60 taking over File Explorer windows (0.1.84), I59 verify after copy (0.1.85), I75 faster start and faster lists in Git repositories (0.1.86), I62 search inside files (0.1.87 and 0.1.88), I66 toggles show their state in the accent (0.1.89), I69 command palette: the selected row (0.1.89), I71 accent line on the active tab (0.1.89, removed in 0.1.98 at the user's request), I67 one drop-target highlight everywhere (0.1.89), I70 overall progress of copies (0.1.89), I72 small accent fixes (0.1.89), I68 matched letters in filter and search results (0.1.89), I61 folders expanded in the Details list (0.1.91), I76 animations (0.1.93 to 0.1.95), I63 safe eject (0.1.96), I77 Player+ integration (0.1.96), I47 big text files with syntax colours (0.1.97), I78 new thumbnails for replaced pictures (0.1.99). What was built, the findings and the checks made are in [HISTORY.md](HISTORY.md). What is still open from them is in section 6, under "Open checks" and "Loose ends".
 
 How this file is kept:
 - This section is the only place that gives the order. Update it when a step starts or finishes, or when the user changes the order.
-- A new step takes the next free number (I79 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
+- A new step takes the next free number (I82 is next) and keeps it for good, since commits and issues refer to it. Its spec goes into section 6 and its place in the order goes here.
 - A step's "Decide with the user" lines are settled before it is built.
 - When a step is done, its spec and write-up (what was built, findings, how it was checked) move to HISTORY.md. Its "not tried by hand" items go to "Open checks" and anything left for later to "Loose ends". Section 7 is updated when files are added, section 8 when something is measured, and section 5 when the user makes a decision that must hold.
 
@@ -147,6 +147,30 @@ Hidden menu entries stay reachable with Shift+right-click, which shows the full,
 
 ### Now and next, in order
 
+**Added 27 Dec 2026, in this order.** The ideas come from a comparison with rustyfiles (github.com/gelenmedya/rustyfiles, MIT); only ideas go into these specs, never its code. The facts about our code were checked against 0.1.99. Estimates come from reading, not from a spike.
+
+**I79. Undo after a copy that replaced or merged (0.5 to 1 day).**
+- Likely bug, found by reading the code, not reproduced on Windows. `FileOpLog.Add` expects a special code for merged folders and replaced files, so that they stay out of the log. The shell reports `S_OK` for both (HISTORY.md, I59, the `WholeTree` finding). So `TopLevel` keeps the destination folder, and undo (`CreatedRecord`) sends all of it to the Recycle Bin, the files that were there before included. A single replaced file: the new one goes to the bin, the old one doesn't come back.
+- Fix: note before the operation which names the destination already has, at every depth a merge can reach, and record for undo only what the operation created.
+- First step: reproduce it with a test on temp folders.
+- Tests for a merge and for a replace. Check a move that merges too (`MoveRecord` would take the whole folder back).
+- Not part of this step: bringing the old file back after a replace.
+
+**I80. Fast move between drives (2 to 4 days, after I79).**
+- Now: `FastMove` works only inside one volume, so a move from C: to D: goes through Windows entirely. In the I49 spike, copying 10,000 small files from C: to D: took 56 s through the shell and about 2 s on 8 threads (`FastCopy` as built: 2.1 s). The move itself wasn't measured.
+- `MoveAsync` → `FastCopy` → compare (`CopyVerify`) → delete exactly the source files whose copy matched; delete a folder only once it is empty. Log it as a move, so undo takes it back.
+- `FastCopy` takes only fixed NTFS or ReFS drives on an SSD, with no links or cloud files; the rest stays with the shell, as for a copy.
+- The progress window (`CopyWatch`) is for copies only now: turn it on for moves too.
+- Medium risk, since sources get deleted. Tests: cancel halfway, a file in use, a file changed during the copy.
+- Comparing reads both sides again, so measure the whole move first and drop the step if the gain is small.
+
+**I81. Faster thumbnails of big photos (1 to 2 days).**
+- Now: `ThumbnailService` gets every thumbnail from Windows (`ThumbnailExtractor`). The author of rustyfiles measured 40 big JPEGs on their PC: 6.3 s through Windows, 0.57 s their own way. Not measured here.
+- First step: measure on real photos; go on only if there is a gain.
+- For a JPEG over 1 MB, take the embedded preview, or decode at a reduced size as `PreviewLoader.DecodeImage` already does (it doesn't read the embedded preview). Everything else stays with Windows.
+- Don't read cloud files, or they start downloading.
+- Keep the I78 fix (branch `fix/replace-on-copy`): the cache key is the path, modified date and size.
+
 From the 14 Nov 2026 brainstorm, in the order chosen with the user (not GitHub issues). What hurts every day comes first, then the features that reuse the index service, then the ones with their own UI. I15, the performance budget, came first in that list. Speed is the product's main promise, and these features can slow it down, so run `installer/perf.ps1` after any of them that touches the file list, loading or startup. Each spec is only a sketch.
 
 I28 to I37 are the loose ends of the finished steps, turned into steps on 8 Dec 2026 (the user asked to tackle them one by one): bugs first, then the release flake, accessibility, the missing live updates, and the performance work last, since it is the biggest.
@@ -259,7 +283,7 @@ Gathered from the finished steps; the step in brackets has the details in HISTOR
 ### Loose ends
 
 Known gaps left on purpose, by design or until the user decides. The others became I28 to I37 (8 Dec 2026). Each one could become a step if the user wants it.
-- **Replaced files** [I78]: a picture replaced by one with the same modified date keeps its old thumbnail, also when the size differs, because Windows' own thumbnail cache returns the old one. Ctrl+Z after a copy that replaced files sends the new files to the Recycle Bin and can't bring the old ones back: the shell reports a replaced file with the same code as a new one, so `FileOpLog` records it as created (seen in the log, the undo itself wasn't run).
+- **Replaced files** [I78]: a picture replaced by one with the same modified date keeps its old thumbnail, also when the size differs, because Windows' own thumbnail cache returns the old one. Ctrl+Z after a copy that replaced files or merged folders is I79; bringing a replaced file back isn't part of it.
 - **Save and Open dialogs** [I14, [#9](https://github.com/jdc68/explorer-plus/issues/9)]: browsers and other apps open Windows' own dialogs (`IFileDialog`), which run inside those apps. The default-file-manager registration can't change that, and replacing them would mean injecting into every process. The user didn't like the ways around it (a helper next to the dialog, a hotkey that jumps it to the active folder, a "pick in Explorer+" window) and moved it here on 23 Dec 2026.
 - **Text viewer** [I47]: lines don't wrap. A log that grows is shown as it was when it was selected. Files on a network drive are read up to 64 MB and OneDrive files that aren't on this PC up to 1 MB. The colours of a comment or string that began more than 2,048 rows above are wrong after a jump into the middle of a file. Script and style inside HTML have no colours, and JavaScript's regular expressions aren't recognised. The hover preview stays plain.
 - **Releases:** release notes are the commit subjects (writing them by hand is undecided), and submitting the winget manifests to winget-pkgs is still done by hand [I7].
