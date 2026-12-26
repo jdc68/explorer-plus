@@ -93,12 +93,15 @@ public sealed record MoveRecord(IReadOnlyList<(string Current, string PreviousFo
         var back = new List<(string, string)>();
         foreach (var group in Items.GroupBy(i => i.PreviousFolder, StringComparer.OrdinalIgnoreCase))
         {
-            var folder = await ParseAsync([group.Key]);
             var pidls = await ParseAsync(group.Select(g => g.Current));
-            if (folder.Count == 0 || pidls.Count == 0) continue;
+            if (pidls.Count == 0) continue;
+            // a move that merged removed the folders it emptied
+            await Task.Run(() => { try { Directory.CreateDirectory(group.Key); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } });
+            var folder = await ParseAsync([group.Key]);
+            if (folder.Count == 0) continue;
             var log = new FileOpLog();
             await FileOperations.MoveAsync(pidls, folder[0], owner, log);
-            foreach (var e in log.TopLevel(FileOpKind.Move))
+            foreach (var e in log.Created(FileOpKind.Move))
                 if (e.Result is not null && e.Source is not null && Path.GetDirectoryName(e.Source.TrimEnd('\\')) is { } from)
                     back.Add((e.Result, from));
         }
@@ -129,10 +132,12 @@ public static class UndoService
     }
 
     /// <summary>Records what a logged operation did, if it did anything that can be reverted.</summary>
-    public static void PushFrom(FileOpLog log, FileOpKind kind, string label)
+    public static void PushFrom(FileOpLog log, FileOpKind kind, string label) => Push(RecordOf(log, kind, label));
+
+    public static UndoRecord? RecordOf(FileOpLog log, FileOpKind kind, string label)
     {
-        var entries = log.TopLevel(kind);
-        UndoRecord? record = kind switch
+        var entries = log.Created(kind);
+        return kind switch
         {
             FileOpKind.New or FileOpKind.Copy => entries.Select(e => e.Result).OfType<string>().ToList() is { Count: > 0 } paths ? new CreatedRecord(paths, label) : null,
             FileOpKind.Delete => entries.Where(e => e.RecycledItem is not null && e.Source is not null).ToList() is { Count: > 0 } r
@@ -144,7 +149,6 @@ public static class UndoService
                 ? new RenameRecord(e.Result!, Path.GetFileName(e.Source!.TrimEnd('\\'))) : null,
             _ => null,
         };
-        Push(record);
     }
 
     public static Task<bool> UndoAsync(IntPtr owner) => StepAsync(UndoStack, RedoStack, owner);

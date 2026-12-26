@@ -9,7 +9,8 @@ public enum FileOpKind { Rename, Move, Copy, Delete, New }
 /// <param name="Result">Path of the item afterwards (null when deleted).</param>
 /// <param name="RecycledItem">For a delete that went to the Recycle Bin: the item inside the bin.</param>
 /// <param name="WholeTree">A folder whose contents have no entries of their own.</param>
-public sealed record FileOpEntry(FileOpKind Kind, string? Source, string? Result, Pidl? RecycledItem = null, bool WholeTree = false);
+/// <param name="Existed">The name was taken before: a merged folder or a replaced file.</param>
+public sealed record FileOpEntry(FileOpKind Kind, string? Source, string? Result, Pidl? RecycledItem = null, bool WholeTree = false, bool Existed = false);
 
 // Destination is where a copy, move or rename was going, which may be what was held open (a replace)
 public sealed record FileOpFailure(FileOpKind Kind, string? Source, string? Destination, int HResult);
@@ -20,6 +21,7 @@ public sealed class FileOpLog : IFileOperationProgressSink
 {
     private readonly List<FileOpEntry> _entries = [];
     private readonly List<FileOpFailure> _failures = [];
+    private readonly Dictionary<string, bool> _targets = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _stopped;
 
     /// <summary>Raised on the operation's thread with the share of work done (0…1), for taskbar progress.</summary>
@@ -60,18 +62,43 @@ public sealed class FileOpLog : IFileOperationProgressSink
         return dir is null || string.IsNullOrEmpty(name) ? null : Path.Combine(dir, name);
     }
 
+    // whether a name was taken before the operation reached it; the first look counts, later ones may see our own item
+    private void NoteTarget(IShellItem? item, IShellItem? folder, string? name)
+    {
+        if (PathOf(folder) is not { } dir) return;
+        if (Target(folder, name, PathOf(item)) is { } target)
+        {
+            if (!_targets.ContainsKey(target)) _targets[target] = Path.Exists(target);
+            return;
+        }
+        // an item inside a zip or on a phone doesn't tell its file name
+        if (!_targets.TryAdd(dir + @"\*", true)) return;
+        try
+        {
+            foreach (var path in Directory.EnumerateFileSystemEntries(dir, "*", new EnumerationOptions { AttributesToSkip = 0 }))
+                _targets.TryAdd(path, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private bool Existed(string? result) => result is not null && _targets.TryGetValue(result, out var existed) && existed;
+
     private void Add(int hr, FileOpEntry entry)
     {
-        // Other COPYENGINE_S_* codes mean skipped, merged into an existing folder or overwritten: undoing those
-        // would delete something that was there before, so they are not recorded.
+        // other COPYENGINE_S_* codes mean skipped; merged and replaced come as S_OK, see NoteTarget
         if (hr is not (0 or DontProcessChildren or KeepBoth or CollisionResolved)) return;
         lock (_entries) _entries.Add(entry);
     }
 
     /// <summary>Entries not nested inside another entry's item (a copied folder also reports each file in it).</summary>
-    public IReadOnlyList<FileOpEntry> TopLevel(FileOpKind kind)
+    public IReadOnlyList<FileOpEntry> TopLevel(FileOpKind kind) => Outermost(Entries.Where(e => e.Kind == kind).ToList());
+
+    // what an undo may take away: not the merged folders and replaced files, but the new items inside them
+    public IReadOnlyList<FileOpEntry> Created(FileOpKind kind) =>
+        Outermost(Entries.Where(e => e.Kind == kind && !e.Existed).DistinctBy(e => e.Result ?? e.Source, StringComparer.OrdinalIgnoreCase).ToList());
+
+    private static IReadOnlyList<FileOpEntry> Outermost(List<FileOpEntry> all)
     {
-        var all = Entries.Where(e => e.Kind == kind).ToList();
         var sources = all.Select(e => e.Source).OfType<string>().Select(Trim).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var results = all.Select(e => e.Result).OfType<string>().Select(Trim).ToHashSet(StringComparer.OrdinalIgnoreCase);
         static string Trim(string p) => p.TrimEnd('\\');
@@ -134,22 +161,32 @@ public sealed class FileOpLog : IFileOperationProgressSink
         return 0;
     }
 
-    public int PreMoveItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName) => Go;
+    public int PreMoveItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName)
+    {
+        NoteTarget(psiItem, psiDestinationFolder, pszNewName);
+        return Go;
+    }
 
     public int PostMoveItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName, int hrMove, IShellItem? psiNewlyCreated)
     {
         var source = PathOf(psiItem);
-        Add(hrMove, new FileOpEntry(FileOpKind.Move, source, PathOf(psiNewlyCreated)));
+        var result = PathOf(psiNewlyCreated);
+        Add(hrMove, new FileOpEntry(FileOpKind.Move, source, result, Existed: Existed(result)));
         Fail(hrMove, FileOpKind.Move, source, Target(psiDestinationFolder, pszNewName, source));
         return 0;
     }
 
-    public int PreCopyItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName) => Go;
+    public int PreCopyItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName)
+    {
+        NoteTarget(psiItem, psiDestinationFolder, pszNewName);
+        return Go;
+    }
 
     public int PostCopyItem(uint dwFlags, IShellItem? psiItem, IShellItem? psiDestinationFolder, string? pszNewName, int hrCopy, IShellItem? psiNewlyCreated)
     {
         var source = PathOf(psiItem);
-        Add(hrCopy, new FileOpEntry(FileOpKind.Copy, source, PathOf(psiNewlyCreated), WholeTree: hrCopy == DontProcessChildren));
+        var result = PathOf(psiNewlyCreated);
+        Add(hrCopy, new FileOpEntry(FileOpKind.Copy, source, result, WholeTree: hrCopy == DontProcessChildren, Existed: Existed(result)));
         Fail(hrCopy, FileOpKind.Copy, source, Target(psiDestinationFolder, pszNewName, source));
         return 0;
     }

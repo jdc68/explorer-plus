@@ -237,7 +237,7 @@ public static class FileOperations
 
     private static bool Exists(string path) => Directory.Exists(path) || File.Exists(path);
 
-    private static Task<FileOpResult> Run(IntPtr owner, FileOpLog? log, uint flags, Action<IFileOperation, KeepAlive> setup) =>
+    internal static Task<FileOpResult> Run(IntPtr owner, FileOpLog? log, uint flags, Action<IFileOperation, KeepAlive> setup) =>
         StaWorkerPool.RunDedicated(() =>
         {
             var type = Type.GetTypeFromCLSID(IIDs.CLSID_FileOperation, throwOnError: true)!;

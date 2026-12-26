@@ -679,7 +679,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var copied = log.TopLevel(FileOpKind.Copy).Select(e => e.Result).OfType<string>().ToList();
         var steps = new List<UndoRecord>();
         if (recycled.Count > 0) steps.Add(new RecycledRecord(recycled.Select(e => e.RecycledItem!).ToList(), recycled.Select(e => e.Source!).ToList(), "Sync"));
-        if (copied.Count > 0) steps.Add(new CreatedRecord(copied, "Sync"));
+        if (UndoService.RecordOf(log, FileOpKind.Copy, "Sync") is { } created) steps.Add(created);
         if (steps.Count > 0) UndoService.Push(new CompositeRecord(steps, "Sync"));
         ShowNotice(result switch
         {
