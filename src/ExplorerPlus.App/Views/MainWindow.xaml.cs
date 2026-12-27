@@ -428,7 +428,7 @@ public partial class MainWindow : Window
         Zoom(e.Delta > 0 ? 1 : -1);
     }
 
-    private static bool Animate => AppSettings.Current.SmoothScrolling && SystemParameters.ClientAreaAnimation;
+    internal static bool Animate => AppSettings.Current.SmoothScrolling && SystemParameters.ClientAreaAnimation;
 
     private static void SlideIn(FilePane pane, TabViewModel.Arrival from)
     {

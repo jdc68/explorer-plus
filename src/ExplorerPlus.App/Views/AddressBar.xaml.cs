@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using ExplorerPlus.App.Services;
 using ExplorerPlus.App.ViewModels;
@@ -77,6 +78,14 @@ public partial class AddressBar : UserControl
         Editor.Visibility = Visibility.Collapsed;
         CrumbView.Visibility = Visibility.Visible;
         if (returnFocus) EditFinished?.Invoke();
+    }
+
+    private void OnPathChanged(object? sender, DataTransferEventArgs e) => CrumbScroll.ShowEnd();
+
+    private void OnCrumbWheel(object sender, MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        CrumbScroll.Wheel(e.Delta, MainWindow.Animate);
     }
 
     private void OnCrumbAreaClick(object sender, MouseButtonEventArgs e)

@@ -292,6 +292,84 @@ public class ViewTests
     });
 
     [Fact]
+    public void The_address_bar_opens_at_the_end_and_the_wheel_reaches_the_root() => RunSta(() =>
+    {
+        static List<Button> Segments(int count, double width) =>
+            Enumerable.Range(0, count).Select(i => new Button { Content = $"{i}", Width = width, Height = 26 }).ToList();
+        var row = new FrameworkElementFactory(typeof(StackPanel));
+        row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        var path = new ItemsControl { ItemsPanel = new ItemsPanelTemplate(row), HorizontalAlignment = HorizontalAlignment.Left };
+        var bar = new CrumbScroller { Content = path, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var host = new Grid { Width = 400, HorizontalAlignment = HorizontalAlignment.Left, Children = { bar } };
+        var window = new Window
+        {
+            Content = host, Width = 900, Height = 200, Left = -20000, Top = -20000,
+            ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None,
+        };
+        void Open(List<Button> segments)
+        {
+            path.ItemsSource = segments;
+            bar.ShowEnd();
+            Pump();
+        }
+        window.Show();
+        try
+        {
+            Open(Segments(3, 100));
+            bar.Wheel(120, animate: false);
+            Pump();
+            Assert.Equal(0, bar.HorizontalOffset);
+
+            var segments = Segments(10, 100);
+            Open(segments);
+            Assert.Equal(600, bar.HorizontalOffset, 1);
+
+            bar.Wheel(120, animate: false);
+            Pump();
+            Assert.InRange(bar.HorizontalOffset, 0, 599);
+            host.Width = 420;
+            Pump();
+            Assert.InRange(bar.HorizontalOffset, 0, 579); // a resize leaves a scrolled path alone
+            host.Width = 400;
+            bar.Wheel(120 * 50, animate: false);
+            Pump();
+            Assert.Equal(0, bar.HorizontalOffset);
+            Assert.Same(segments[0], FindParent<Button>(bar.InputHitTest(new Point(20, 13)) as DependencyObject));
+
+            // as long as the last path, so nothing changes size
+            Open(Segments(10, 100));
+            Assert.Equal(600, bar.HorizontalOffset, 1);
+            host.Width = 300;
+            Pump();
+            Assert.Equal(700, bar.HorizontalOffset, 1);
+
+            bar.Wheel(120 * 50, animate: true);
+            Pump();
+            Open(Segments(10, 100)); // in the middle of a move
+            PumpFor(TimeSpan.FromMilliseconds(400));
+            Assert.Equal(700, bar.HorizontalOffset, 1);
+            bar.Wheel(120 * 50, animate: true);
+            Assert.Equal(700, bar.HorizontalOffset, 1);
+            PumpFor(TimeSpan.FromMilliseconds(400));
+            Assert.Equal(0, bar.HorizontalOffset);
+            bar.Wheel(-120 * 50, animate: true);
+            PumpFor(TimeSpan.FromMilliseconds(400));
+            Assert.Equal(700, bar.HorizontalOffset, 1);
+
+            // a folder name wider than the bar shows its start
+            Open([.. Segments(2, 100), .. Segments(1, 500)]);
+            Assert.Equal(200, bar.HorizontalOffset, 1);
+        }
+        finally { window.Close(); }
+    });
+
+    private static T? FindParent<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d is not null and not T) d = VisualTreeHelper.GetParent(d);
+        return d as T;
+    }
+
+    [Fact]
     public void Filtering_keeps_the_sort_order_and_follows_a_new_sort() => RunSta(() =>
     {
         var dir = Path.Combine(Path.GetTempPath(), "ExplorerPlusFilter-" + Guid.NewGuid().ToString("N"));
